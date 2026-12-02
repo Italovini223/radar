@@ -26,11 +26,12 @@ import {
  *
  * Para cada par cliente x frente CONTRATADO, dias = hoje - última ação
  * CONCLUÍDA:
- *   em_dia   : dias < 75% do prazo
- *   atencao  : 75% do prazo <= dias <= prazo   (aviso "perto do prazo",
- *              NÃO gera oportunidade nem alerta)
- *   atrasada : prazo < dias < criticoAposDias
- *   critica  : dias >= criticoAposDias, ou nunca teve ação
+ *   em_dia   : dias < 80% do prazo
+ *   atencao  : 80% do prazo <= dias <= prazo   ("perto do prazo": aparece na
+ *              fila do Radar, mas NÃO conta como alerta da situação do cliente)
+ *   atrasada : prazo < dias <= criticoAposDias (2x o prazo)
+ *   critica  : dias > criticoAposDias, ou nunca teve ação
+ * Ações de CRM que são campanha (WhatsApp, promoção) não zeram o relógio.
  *
  * Aprovação travada: ação aguardando aprovação há MAIS de
  * `limiteAprovacaoDias` dias (padrão 5).
@@ -47,10 +48,10 @@ import {
  *
  * Loja em criação (cliente tipo `loja_em_criacao` x frente `desenvolvimento`):
  * o relógio é "dias sem retorno do cliente" = dias desde a ação aguardando
- * mais antiga; vale 30/60 e o bloqueio contratual em `bloqueioContratualDias`
+ * mais antiga; atrasada com 30, crítica com 60, e o bloqueio contratual em `bloqueioContratualDias`
  * (90). A regra de aprovação travada NÃO se aplica a esse par.
  */
-export const LIMIAR_ATENCAO = 0.75
+export const LIMIAR_ATENCAO = 0.8
 /** Padrão de aprovação travada; o valor efetivo vem de `Configuracao`. */
 export const DIAS_APROVACAO_TRAVADA = CONFIGURACAO_PADRAO.limiteAprovacaoDias
 /** Oportunidade "nova": venceu o prazo há no máximo N dias. */
@@ -127,18 +128,40 @@ export function ehLojaEmCriacao(
   return tipo === "loja_em_criacao" && frenteId === FRENTE_DESENVOLVIMENTO_ID
 }
 
+/**
+ * Frentes comuns: crítica = MAIS de `criticoAposDias` (2x o prazo), atrasada =
+ * acima do prazo, perto do prazo = a partir de 80% do prazo.
+ * Loja em criação (`loja: true`): atrasada com `prazoDias` (30) dias sem
+ * retorno, crítica com `criticoAposDias` (60); não tem "perto do prazo".
+ */
 export function classificarDias(
   dias: number | null,
   prazoDias: number,
-  criticoAposDias: number = prazoDias * 2
+  criticoAposDias: number = prazoDias * 2,
+  opcoes: { loja?: boolean } = {}
 ): { estado: EstadoFrente; nunca: boolean } {
   if (dias === null) return { estado: "critica", nunca: true }
-  if (dias >= criticoAposDias) return { estado: "critica", nunca: false }
+  if (opcoes.loja) {
+    if (dias >= criticoAposDias) return { estado: "critica", nunca: false }
+    if (dias >= prazoDias) return { estado: "atrasada", nunca: false }
+    return { estado: "em_dia", nunca: false }
+  }
+  if (dias > criticoAposDias) return { estado: "critica", nunca: false }
   if (dias > prazoDias) return { estado: "atrasada", nunca: false }
   if (dias >= prazoDias * LIMIAR_ATENCAO) {
     return { estado: "atencao", nunca: false }
   }
   return { estado: "em_dia", nunca: false }
+}
+
+/**
+ * Campanhas de WhatsApp e promoções não contam no prazo de CRM (ficam na aba
+ * Campanhas): só a manutenção das réguas e automações zera o relógio.
+ */
+const CAMPANHA_CRM = /whatsapp|promocion|promoç/i
+
+export function contaNoPrazo(a: Pick<Acao, "frenteId" | "titulo">): boolean {
+  return !(a.frenteId === "crm" && CAMPANHA_CRM.test(a.titulo))
 }
 
 export function ultimaAcaoConcluida(
@@ -150,6 +173,7 @@ export function ultimaAcaoConcluida(
   for (const a of acoes) {
     if (a.clientId !== clientId || a.frenteId !== frenteId) continue
     if (a.status !== "concluida") continue
+    if (!contaNoPrazo(a)) continue
     if (!melhor || a.data > melhor.data) melhor = a
   }
   return melhor
@@ -217,7 +241,9 @@ export function avaliarFrente(
   if (aguardando) {
     const desde = desdeAguardando(aguardando)
     const dias = diasDesde(desde, now)
-    const { estado } = classificarDias(dias, frente.prazoDias, frente.criticoAposDias)
+    const { estado } = classificarDias(dias, frente.prazoDias, frente.criticoAposDias, {
+      loja: true,
+    })
     return {
       clientId,
       frenteId: frente.id,

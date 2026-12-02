@@ -100,36 +100,27 @@ describe("dataset da planilha: situação por cliente (gabarito)", () => {
 })
 
 describe("dataset da planilha: alertas esperados", () => {
-  it("Aurora Moda: Google Ads, CRM, CRO (paradas) e Meta Ads (aprovação travada)", () => {
+  it("Aurora Moda: CRO (parado) e Meta Ads (aprovação travada); Google Ads e CRM no prazo", () => {
     expect(ids("aurora-moda")).toEqual([
       "aprovacao:aurora-moda:meta-ads",
       "parada:aurora-moda:cro",
-      "parada:aurora-moda:crm",
-      "parada:aurora-moda:google-ads",
     ].sort())
-    const google = alertas("aurora-moda").find((o) => o.frenteId === "google-ads")
-    expect(google?.diasParado).toBe(69)
-    expect(google?.estado).toBe("critica")
-    expect(alertas("aurora-moda").find((o) => o.frenteId === "crm")?.diasParado).toBe(85)
-    expect(alertas("aurora-moda").find((o) => o.frenteId === "crm")?.estado).toBe("atrasada")
+    const cro = alertas("aurora-moda").find((o) => o.frenteId === "cro")
+    expect(cro?.diasParado).toBe(582)
+    expect(cro?.estado).toBe("atrasada")
     expect(alertas("aurora-moda").find((o) => o.frenteId === "meta-ads")?.diasParado).toBe(9)
     expect(proximaOportunidade("aurora-moda", clients, frentes, acoes, HOJE, ctx)?.frenteId).toBeTruthy()
   })
 
-  it("Ninho: CRM há 156 dias e CRO há ~13 meses, ambos críticos", () => {
-    expect(ids("ninho-casa-decor")).toEqual([
-      "parada:ninho-casa-decor:cro",
-      "parada:ninho-casa-decor:crm",
-    ].sort())
-    expect(alertas("ninho-casa-decor").find((o) => o.frenteId === "crm")?.diasParado).toBe(156)
-    for (const o of alertas("ninho-casa-decor")) expect(o.estado).toBe("critica")
+  it("Ninho: CRO há ~13 meses (atrasado); CRM há 156 dias é só perto do prazo", () => {
+    expect(ids("ninho-casa-decor")).toEqual(["parada:ninho-casa-decor:cro"])
+    expect(alertas("ninho-casa-decor")[0]).toMatchObject({ estado: "atrasada", diasParado: 389 })
+    const avisos = avisosDoCliente("ninho-casa-decor", clients, frentes, acoes, HOJE, ctx)
+    expect(avisos.map((a) => [a.frenteId, a.dias])).toEqual([["crm", 156]])
   })
 
-  it("Patas: só Google Ads (54 dias, atrasada); aprovação de 4 dias não alerta", () => {
-    expect(ids("patas-pet-store")).toEqual(["parada:patas-pet-store:google-ads"])
-    const o = alertas("patas-pet-store")[0]
-    expect(o.diasParado).toBe(54)
-    expect(o.estado).toBe("atrasada")
+  it("Patas: nenhum alerta (Google Ads 54 dias, prazo 90); aprovação de 4 dias não alerta", () => {
+    expect(ids("patas-pet-store")).toEqual([])
   })
 
   it("Vitta: só Comunicação do site (24 dias, prazo 14), mesmo com tarefa em andamento", () => {
@@ -153,15 +144,14 @@ describe("dataset da planilha: alertas esperados", () => {
   })
 
   it("clientes de controle não têm NENHUM alerta", () => {
-    for (const id of ["techmania", "doce-lar", "mundo-kids", "lumi-acessorios"]) {
+    for (const id of ["patas-pet-store", "techmania", "doce-lar", "mundo-kids", "lumi-acessorios"]) {
       expect(ids(id), id).toEqual([])
     }
   })
 
-  it("Mundo Kids só tem aviso de perto do prazo (CRO, ~5,5 meses)", () => {
+  it("Mundo Kids: CRO há ~5,5 meses já não é perto do prazo (prazo 1 ano)", () => {
     const avisos = avisosDoCliente("mundo-kids", clients, frentes, acoes, HOJE, ctx)
-    expect(avisos.map((a) => a.frenteId)).toEqual(["cro"])
-    expect(avisos[0].dias).toBe(169)
+    expect(avisos).toEqual([])
   })
 
   it("Raiz: loja em criação, 66 dias sem retorno, faltam 24 dias para o bloqueio", () => {
@@ -204,12 +194,12 @@ describe("dataset da planilha: CRO sem histórico (informativo)", () => {
     ])
   })
 
-  it("Aurora e Ninho: CRO com histórico antigo continua crítico (19 e 13 meses)", () => {
-    expect(croDe("aurora-moda")).toMatchObject({ estado: "critica", dias: 582 })
-    expect(croDe("ninho-casa-decor")).toMatchObject({ estado: "critica", dias: 389 })
+  it("Aurora e Ninho: CRO com histórico antigo está atrasado (19 e 13 meses, prazo 1 ano)", () => {
+    expect(croDe("aurora-moda")).toMatchObject({ estado: "atrasada", dias: 582 })
+    expect(croDe("ninho-casa-decor")).toMatchObject({ estado: "atrasada", dias: 389 })
   })
 
-  it("o total de alertas do dataset é 10 (Aurora 4, Ninho 2, Patas, Vitta, Bella, Raiz 1)", () => {
-    expect(clients.flatMap((c) => alertas(c.id))).toHaveLength(10)
+  it("o total de alertas do dataset é 6 (Aurora 2, Ninho, Vitta, Bella, Raiz 1)", () => {
+    expect(clients.flatMap((c) => alertas(c.id))).toHaveLength(6)
   })
 })

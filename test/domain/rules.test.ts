@@ -52,17 +52,16 @@ const acao = (
   ...extra,
 })
 
-describe("classificarDias: atenção 75% / atrasada > prazo / crítica >= criticoAposDias", () => {
+describe("classificarDias: perto 80% / atrasada > prazo / crítica > criticoAposDias (2x)", () => {
   // prazo 100 / crítico 200 deixa os limites em números redondos
   it.each([
     [0, "em_dia"],
-    [74, "em_dia"],
-    [75, "atencao"], // exatamente 75% já é atenção (aviso)
-    [100, "atencao"], // exatamente o prazo ainda é atenção
+    [79, "em_dia"],
+    [80, "atencao"], // exatamente 80% já é "perto do prazo"
+    [100, "atencao"], // exatamente o prazo ainda é "perto do prazo"
     [101, "atrasada"],
-    [199, "atrasada"],
-    [200, "critica"], // "vira crítico após": dias >= criticoAposDias
-    [201, "critica"],
+    [200, "atrasada"], // exatamente 2x o prazo ainda é atrasada
+    [201, "critica"], // crítica = MAIS de 2x o prazo
   ] as const)("prazo 100 / crítico 200, %i dias => %s", (dias, esperado) => {
     expect(classificarDias(dias, 100, 200)).toEqual({
       estado: esperado,
@@ -70,24 +69,34 @@ describe("classificarDias: atenção 75% / atrasada > prazo / crítica >= critic
     })
   })
 
-  it("o limiar crítico é a coluna própria, não 1,5x: prazo 30 / crítico 45 mantém os números do motor antigo", () => {
-    expect(classificarDias(22, 30, 45).estado).toBe("em_dia")
-    expect(classificarDias(23, 30, 45).estado).toBe("atencao")
+  it("o limiar crítico é a coluna própria: prazo 30 / crítico 45", () => {
+    expect(classificarDias(23, 30, 45).estado).toBe("em_dia")
+    expect(classificarDias(24, 30, 45).estado).toBe("atencao")
     expect(classificarDias(30, 30, 45).estado).toBe("atencao")
     expect(classificarDias(31, 30, 45).estado).toBe("atrasada")
-    expect(classificarDias(44, 30, 45).estado).toBe("atrasada")
-    expect(classificarDias(45, 30, 45).estado).toBe("critica")
+    expect(classificarDias(45, 30, 45).estado).toBe("atrasada")
+    expect(classificarDias(46, 30, 45).estado).toBe("critica")
   })
 
-  it("prazo 30 / crítico 60 (Google Ads da planilha)", () => {
-    expect(classificarDias(59, 30, 60).estado).toBe("atrasada")
-    expect(classificarDias(60, 30, 60).estado).toBe("critica")
-    expect(classificarDias(46, 30, 60).estado).toBe("atrasada") // antes: crítica (> 150%)
+  it("Google Ads da versão final: prazo 90 / crítico 180", () => {
+    expect(classificarDias(71, 90, 180).estado).toBe("em_dia")
+    expect(classificarDias(72, 90, 180).estado).toBe("atencao")
+    expect(classificarDias(91, 90, 180).estado).toBe("atrasada")
+    expect(classificarDias(180, 90, 180).estado).toBe("atrasada")
+    expect(classificarDias(181, 90, 180).estado).toBe("critica")
   })
 
   it("sem criticoAposDias informado, assume 2x o prazo", () => {
-    expect(classificarDias(59, 30).estado).toBe("atrasada")
-    expect(classificarDias(60, 30).estado).toBe("critica")
+    expect(classificarDias(60, 30).estado).toBe("atrasada")
+    expect(classificarDias(61, 30).estado).toBe("critica")
+  })
+
+  it("loja em criação: atrasada com 30 dias sem retorno, crítica com 60, sem perto do prazo", () => {
+    const loja = { loja: true }
+    expect(classificarDias(29, 30, 60, loja).estado).toBe("em_dia")
+    expect(classificarDias(30, 30, 60, loja).estado).toBe("atrasada")
+    expect(classificarDias(59, 30, 60, loja).estado).toBe("atrasada")
+    expect(classificarDias(60, 30, 60, loja).estado).toBe("critica")
   })
 
   it("nunca teve ação => crítica, marcada como nunca", () => {
@@ -106,10 +115,10 @@ describe("avaliarFrente", () => {
     expect(ultimaAcaoConcluida(acoes, "c", "f")?.data).toBe(atras(50))
     const s = avaliarFrente(acoes, "c", frente(30), NOW)
     expect(s.dias).toBe(50)
-    // Motor antigo: crítica (50 > 150% de 30). Agora: prazo 30 / crítico 60.
+    // Prazo 30 / crítico 60: 50 dias é atrasada.
     expect(s.estado).toBe("atrasada")
     expect(s.nunca).toBe(false)
-    expect(avaliarFrente(acoes, "c", frente(30, 50), NOW).estado).toBe("critica")
+    expect(avaliarFrente(acoes, "c", frente(30, 49), NOW).estado).toBe("critica")
   })
 
   it("sem nenhuma ação concluída é 'nunca' e crítica", () => {
@@ -173,9 +182,11 @@ describe("loja em criação (desenvolvimento): relógio de retorno do cliente", 
   const loja = { tipoCliente: "loja_em_criacao" as const }
 
   it.each([
+    // Versão final: atenção (atrasada) com 30 dias sem retorno, crítica com 60.
     [10, "em_dia", 80],
-    [23, "atencao", 67],
-    [30, "atencao", 60],
+    [23, "em_dia", 67],
+    [29, "em_dia", 61],
+    [30, "atrasada", 60],
     [31, "atrasada", 59],
     [59, "atrasada", 31],
     [60, "critica", 30],

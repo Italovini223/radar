@@ -8,6 +8,9 @@ import {
   clienteParaLinha,
   configuracaoParaLinha,
   contratoParaLinha,
+  dispensaParaLinha,
+  campanhaParaLinha,
+  revisaoParaLinha,
   frenteParaLinha,
 } from "./mapeamento"
 
@@ -26,12 +29,16 @@ const CHAVES: Record<Tabela, string[]> = {
   checkups: ["id"],
   atribuicoes: ["oportunidade_id"],
   configuracoes: ["id"],
+  dispensas: ["id"],
+  campanhas: ["id"],
+  revisoes_campanha: ["id"],
 }
 
 const DEFAULTS: Partial<Record<Tabela, Linha>> = {
   clientes: { nicho: "", tipo: "operacao", responsavel: "", ativo: true },
   acoes: { responsavel: "", origem: "seed" },
   atribuicoes: { texto: "" },
+  dispensas: { responsavel: "" },
 }
 
 export type Operacao = "selecionar" | "inserir" | "upsert" | "atualizar" | "remover" | "removerTudo"
@@ -44,6 +51,9 @@ export class BancoMemoria implements Banco {
     acoes: [],
     checkups: [],
     atribuicoes: [],
+    dispensas: [],
+    campanhas: [],
+    revisoes_campanha: [],
     configuracoes: [
       {
         id: 1,
@@ -103,6 +113,16 @@ export class BancoMemoria implements Banco {
       fk("frentes", "id", l.frente_id)
     }
     if (tabela === "checkups") fk("clientes", "id", l.cliente_id)
+    if (tabela === "campanhas") {
+      fk("clientes", "id", l.cliente_id)
+      if (!["Alta", "Média", "Baixa"].includes(String(l.importancia))) throw new ErroBanco("check importancia")
+      if (String(l.fim) < String(l.inicio)) throw new ErroBanco("check datas da campanha")
+    }
+    if (tabela === "revisoes_campanha") fk("campanhas", "id", l.campanha_id)
+    if (tabela === "dispensas") {
+      fk("clientes", "id", l.cliente_id)
+      if (!String(l.motivo ?? "").trim()) throw new ErroBanco("check motivo")
+    }
     if (tabela === "clientes" && !["operacao", "loja_em_criacao"].includes(String(l.tipo))) {
       throw new ErroBanco("check tipo")
     }
@@ -174,9 +194,12 @@ export class BancoMemoria implements Banco {
 
   private bloqueadoPorFilhos(tabela: Tabela, linha: Linha): boolean {
     if (tabela === "clientes") {
-      return ["acoes", "checkups", "cliente_frentes"].some((t) =>
+      return ["acoes", "checkups", "cliente_frentes", "dispensas", "campanhas"].some((t) =>
         this.tabelas[t as Tabela].some((x) => x.cliente_id === linha.id)
       )
+    }
+    if (tabela === "campanhas") {
+      return this.tabelas.revisoes_campanha.some((x) => x.campanha_id === linha.id)
     }
     if (tabela === "frentes") {
       return ["acoes", "cliente_frentes"].some((t) =>
@@ -212,6 +235,9 @@ export class BancoMemoria implements Banco {
     this.tabelas.acoes = d.acoes.map(acaoParaLinha)
     this.tabelas.checkups = d.checkups.map(checkupParaLinha)
     this.tabelas.atribuicoes = d.atribuicoes.map(atribuicaoParaLinha)
+    this.tabelas.dispensas = (d.dispensas ?? []).map(dispensaParaLinha)
+    this.tabelas.campanhas = (d.campanhas ?? []).map(campanhaParaLinha)
+    this.tabelas.revisoes_campanha = (d.revisoes ?? []).map(revisaoParaLinha)
     this.tabelas.configuracoes = [configuracaoParaLinha(d.configuracao)]
     return this
   }

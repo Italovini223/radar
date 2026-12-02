@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { rotuloDataReferencia } from "@/lib/domain/rotulos"
-import type { Frente } from "@/lib/domain/types"
+import { MODO_DEMONSTRACAO, type Frente } from "@/lib/domain/types"
 import { useRadar } from "@/lib/hooks"
 import { useEntrada } from "@/lib/motion/use-entrada"
 import { useRadarStore } from "@/lib/store"
@@ -225,12 +225,13 @@ function SecaoData() {
         Data de referência e limites
       </h2>
       <p className="mb-4 max-w-2xl text-sm text-muted-foreground">
-        {rotuloDataReferencia(configuracao, hoje)}. O gabarito de teste da
-        demonstração só vale em 13/11/2026: com outra data, os dias parados e
-        os alertas mudam. Use &ldquo;Hoje real&rdquo; para ver o Radar com a
-        data de hoje.
+        {MODO_DEMONSTRACAO
+          ? "Modo demonstração: todas as telas calculam os dias a partir de 13/11/2026, a data em que os dados fictícios foram montados. A data não muda aqui."
+          : `${rotuloDataReferencia(configuracao, hoje)}. O gabarito de teste da demonstração só vale em 13/11/2026: com outra data, os dias parados e os alertas mudam. Use "Hoje real" para ver o Radar com a data de hoje.`}
       </p>
       <div className="grid max-w-3xl gap-6 rounded-lg bg-card p-5 sm:grid-cols-2">
+        {MODO_DEMONSTRACAO ? null : (
+        <>
         <Field className="sm:col-span-2">
           <FieldLabel id="rotulo-modo-data">Data usada pelo Radar</FieldLabel>
           <ToggleGroup
@@ -284,6 +285,8 @@ function SecaoData() {
               : "O \"hoje\" da demonstração (padrão: 13/11/2026)."}
           </FieldDescription>
         </Field>
+        </>
+        )}
         <CampoConfig
           key={`lim-${configuracao.limiteAprovacaoDias}`}
           id="config-limite-aprovacao"

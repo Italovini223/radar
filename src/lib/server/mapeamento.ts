@@ -7,6 +7,10 @@ import {
   type Client,
   type Configuracao,
   type Contrato,
+  type Dispensa,
+  type Campanha,
+  type Importancia,
+  type RevisaoCampanha,
   type Frente,
   type OrigemAcao,
   type ResultadoAds,
@@ -178,5 +182,74 @@ export function configuracaoParaLinha(c: Configuracao): Linha {
     bloqueio_contratual_dias: c.bloqueioContratualDias,
     data_referencia: c.dataReferencia,
     usar_hoje_real: c.usarHojeReal,
+  }
+}
+
+export function dispensaDeLinha(l: Linha): Dispensa {
+  return {
+    id: texto(l.id),
+    alertaId: texto(l.alerta_id),
+    clientId: texto(l.cliente_id),
+    motivo: texto(l.motivo),
+    data: data(l.data),
+    responsavel: textoOuUndefined(l.responsavel),
+  }
+}
+
+export function dispensaParaLinha(d: Dispensa): Linha {
+  return {
+    id: d.id,
+    alerta_id: d.alertaId,
+    cliente_id: d.clientId,
+    motivo: d.motivo,
+    data: d.data,
+    responsavel: d.responsavel ?? "",
+  }
+}
+
+export function campanhaDeLinha(l: Linha): Campanha {
+  const imp = texto(l.importancia)
+  return {
+    id: texto(l.id),
+    clientId: texto(l.cliente_id),
+    nome: texto(l.nome),
+    importancia: (imp === "Alta" || imp === "Baixa" ? imp : "Média") satisfies Importancia,
+    inicio: data(l.inicio),
+    fim: data(l.fim),
+  }
+}
+
+export function campanhaParaLinha(c: Campanha): Linha {
+  return {
+    id: c.id,
+    cliente_id: c.clientId,
+    nome: c.nome,
+    importancia: c.importancia,
+    inicio: c.inicio,
+    fim: c.fim,
+  }
+}
+
+export function revisaoDeLinha(l: Linha): RevisaoCampanha {
+  return {
+    id: texto(l.id),
+    campanhaId: texto(l.campanha_id),
+    ordem: Number(l.ordem),
+    data: data(l.data),
+    titulo: texto(l.titulo),
+    setor: texto(l.setor),
+    feita: l.feita === true,
+  }
+}
+
+export function revisaoParaLinha(r: RevisaoCampanha): Linha {
+  return {
+    id: r.id,
+    campanha_id: r.campanhaId,
+    ordem: r.ordem,
+    data: r.data,
+    titulo: r.titulo,
+    setor: r.setor,
+    feita: r.feita,
   }
 }

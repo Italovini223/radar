@@ -53,13 +53,15 @@ describe("resumoCarteira", () => {
     expect(resumoCarteira(["ok", "ok"]).precisamAcao).toBe(0)
   })
 
-  it("planilha em 13/11/2026: 6 de 10 clientes precisam de ação (3 / 3 / 4)", () => {
+  // Prazos da versão final: Aurora (CRO atrasado + aprovação) e Raiz (loja
+  // crítica) críticos; Ninho (CRO), Vitta (site) e Bella (aprovação) em atenção.
+  it("planilha em 13/11/2026: 5 de 10 clientes precisam de ação (2 / 3 / 5)", () => {
     expect(resumoCarteira(situacoes.values())).toEqual({
       total: 10,
-      precisamAcao: 6,
-      criticos: 3,
+      precisamAcao: 5,
+      criticos: 2,
       atencao: 3,
-      ok: 4,
+      ok: 5,
     })
   })
 })
@@ -195,21 +197,21 @@ describe("agruparPorCliente", () => {
     expect(grupos.every((g) => g.situacao === "ok")).toBe(true)
   })
 
-  it("planilha: Aurora Moda (crítico) vem primeiro, com 4 alertas; total preservado", () => {
+  it("planilha: Aurora Moda (crítico) vem primeiro, com 2 alertas; total preservado", () => {
     const grupos = agruparPorCliente(oportunidades, clients, situacoes)
     expect(grupos[0].cliente.id).toBe("aurora-moda")
-    expect(grupos[0].alertas).toHaveLength(4)
+    expect(grupos[0].alertas).toHaveLength(2)
     expect(grupos.reduce((s, g) => s + g.alertas.length, 0)).toBe(
       oportunidades.length
     )
-    expect(grupos).toHaveLength(6)
-    // Os três críticos vêm antes dos de atenção.
-    expect(grupos.slice(0, 3).every((g) => g.situacao === "critico")).toBe(true)
+    expect(grupos).toHaveLength(5)
+    // Os dois críticos vêm antes dos de atenção.
+    expect(grupos.slice(0, 2).every((g) => g.situacao === "critico")).toBe(true)
   })
 
   it("alertasPorCliente conta os alertas de cada cliente", () => {
     const mapa = alertasPorCliente(oportunidades)
-    expect(mapa.get("aurora-moda")).toBe(4)
+    expect(mapa.get("aurora-moda")).toBe(2)
     expect(mapa.get("techmania")).toBeUndefined()
     expect([...mapa.values()].reduce((a, b) => a + b, 0)).toBe(
       oportunidades.length

@@ -45,6 +45,9 @@ import { useEntrada } from "@/lib/motion/use-entrada"
 import { ConfirmacaoPosAcao } from "@/components/radar/confirmacao-pos-acao"
 import { salvarCheckupComResumo } from "@/lib/confirmacao"
 import { nomeCurtoFrente } from "@/lib/domain/frentes"
+import { AreaPrevista } from "@/components/radar/area-prevista"
+import { frenteNaArea } from "@/lib/domain/areas"
+import { useVisao } from "@/lib/perfil"
 
 function Formulario({
   cliente,
@@ -272,15 +275,22 @@ function Formulario({
 }
 
 function Conteudo() {
-  const { clients, frentes, grade, hoje } = useRadar()
+  const { clients, frentes: todasFrentes, grade, hoje } = useRadar()
+  const { area } = useVisao()
   const params = useSearchParams()
-  const ativos = clients.filter((c) => c.ativo)
+  // Só as frentes da área atual, e só clientes com alguma frente dela.
+  const frentes = todasFrentes.filter((f) => frenteNaArea(f.id, area))
+  const ativos = clients.filter(
+    (c) => c.ativo && grade.some((g) => g.clientId === c.id && frenteNaArea(g.frenteId, area))
+  )
   const [escolhido, setEscolhido] = useState<string | undefined>(
     params.get("cliente") ?? undefined
   )
   const cliente = ativos.find((c) => c.id === escolhido) ?? ativos[0]
   const raiz = useRef<HTMLDivElement>(null)
   useEntrada(raiz)
+
+  if (area === "mp") return <AreaPrevista />
 
   if (!cliente) {
     return (
@@ -293,7 +303,10 @@ function Conteudo() {
 
   return (
     <div ref={raiz}>
-      <PageHeading title="Check-up" />
+      <PageHeading
+        title="Check-up"
+        description="Registro manual da última ação em cada frente, enquanto os dados não vêm do Kalif."
+      />
       <div data-entra className="mb-6 max-w-sm">
         <Field>
           <FieldLabel htmlFor="checkup-cliente">Cliente</FieldLabel>

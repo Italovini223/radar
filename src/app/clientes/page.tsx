@@ -1,9 +1,6 @@
-import type { Metadata } from "next"
+import { redirect } from "next/navigation"
 
-import { ClientesView } from "@/components/radar/clientes-view"
-
-export const metadata: Metadata = { title: "Clientes" }
-
+/** A aba Clientes saiu: a ficha abre pela Grade. */
 export default function ClientesPage() {
-  return <ClientesView />
+  redirect("/grade")
 }

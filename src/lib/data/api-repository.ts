@@ -21,7 +21,7 @@ export function criarApiRepository(
 ): RadarRepository {
   async function chamar<T>(
     caminho: string,
-    metodo: "GET" | "POST" | "PUT" | "PATCH",
+    metodo: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     corpo?: unknown
   ): Promise<T> {
     let resposta: Response
@@ -70,8 +70,36 @@ export function criarApiRepository(
         ...(a.responsavel ? { responsavel: a.responsavel } : {}),
       })
     },
-    async atualizarStatusAcao(id, status) {
-      await chamar(`/acoes/${encodeURIComponent(id)}`, "PATCH", { status })
+    async atualizarStatusAcao(id, status, aguardandoDesde) {
+      await chamar(`/acoes/${encodeURIComponent(id)}`, "PATCH", {
+        status,
+        ...(aguardandoDesde ? { aguardandoDesde } : {}),
+      })
+    },
+    async removerAcao(id) {
+      await chamar(`/acoes/${encodeURIComponent(id)}`, "DELETE")
+    },
+    async dispensar(d) {
+      await chamar("/dispensas", "POST", {
+        id: d.id,
+        alertaId: d.alertaId,
+        clientId: d.clientId,
+        motivo: d.motivo,
+        data: d.data,
+        ...(d.responsavel ? { responsavel: d.responsavel } : {}),
+      })
+    },
+    async removerDispensa(id) {
+      await chamar(`/dispensas/${encodeURIComponent(id)}`, "DELETE")
+    },
+    async criarCampanha(campanha, revisoes) {
+      await chamar("/campanhas", "POST", { campanha, revisoes })
+    },
+    async removerCampanha(id) {
+      await chamar(`/campanhas/${encodeURIComponent(id)}`, "DELETE")
+    },
+    async marcarRevisao(id, feita) {
+      await chamar(`/revisoes/${encodeURIComponent(id)}`, "PATCH", { feita })
     },
     salvarCheckup(input) {
       return chamar("/checkups", "POST", input)

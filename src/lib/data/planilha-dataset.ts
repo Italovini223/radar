@@ -7,6 +7,7 @@ import {
   type RadarSnapshot,
   type StatusAcao,
 } from "../domain/types"
+import { campanhasDeExemplo } from "../domain/campanhas"
 
 /**
  * DATASET DA PLANILHA "Weethub Radar — Dados fictícios para a demonstração"
@@ -26,12 +27,14 @@ export const DATA_REFERENCIA_PLANILHA = "2026-11-13"
 export const TOTAL_TAREFAS_PLANILHA = 166
 
 export const FRENTES_PLANILHA: Frente[] = [
-  { id: "google-ads", nome: "Google Ads", setor: "Mídia paga", prazoDias: 30, criticoAposDias: 60 },
+  // Prazos da versão final (crítica = mais de 2x o prazo). Loja em criação:
+  // atenção com 30 dias sem retorno, crítica com 60, bloqueio contratual em 90.
+  { id: "google-ads", nome: "Google Ads", setor: "Mídia paga", prazoDias: 90, criticoAposDias: 180 },
   { id: "meta-ads", nome: "Meta Ads", setor: "Mídia paga", prazoDias: 15, criticoAposDias: 30 },
-  { id: "crm", nome: "CRM / Automações", setor: "CRM & Automação", prazoDias: 60, criticoAposDias: 120 },
+  { id: "crm", nome: "CRM / Automações", setor: "CRM & Automação", prazoDias: 180, criticoAposDias: 360 },
   { id: "comunicacao-site", nome: "Comunicação do site", setor: "Comunicação", prazoDias: 14, criticoAposDias: 28 },
-  { id: "desenvolvimento", nome: "Desenvolvimento · loja em criação (cliente sem retorno)", setor: "Desenvolvimento", prazoDias: 30, criticoAposDias: 60 },
-  { id: "cro", nome: "CRO / Melhorias do site", setor: "CRO & UX", prazoDias: 180, criticoAposDias: 360 },
+  { id: "desenvolvimento", nome: "Loja em criação", setor: "Desenvolvimento", prazoDias: 30, criticoAposDias: 60 },
+  { id: "cro", nome: "CRO / Melhorias do site", setor: "CRO & UX", prazoDias: 365, criticoAposDias: 730 },
 ]
 
 /** O responsável por cliente não existe na planilha (só por tarefa). */
@@ -48,7 +51,11 @@ export const CLIENTES_PLANILHA: Client[] = [
   { id: "lumi-acessorios", nome: "Lumi Acessórios", nicho: "Acessórios", tipo: "loja_em_criacao", responsavel: "", ativo: true },
 ]
 
-/** Gabarito da aba "Clientes e gargalos" (situação esperada na data de referência). */
+/**
+ * Gabarito da aba "Clientes e gargalos" (situação esperada na data de
+ * referência), recalculado com os prazos da versão final (Google Ads 90,
+ * Meta Ads 15, CRM 180, Comunicação do site 14, CRO 365; crítica = mais de 2x).
+ */
 export const GABARITO_PLANILHA: Record<
   string,
   { situacao: "critico" | "atencao" | "ok"; apontar: string }
@@ -56,17 +63,17 @@ export const GABARITO_PLANILHA: Record<
   "aurora-moda": {
     situacao: "critico",
     apontar:
-      "Google Ads sem ação há 69 dias (prazo 30); CRM sem ação há 85 dias (prazo 60); 2 itens de Meta Ads aguardando aprovação há 9 dias (limite 5); última análise de CRO há 19 meses (prazo 6)",
+      "CRO sem ação há 19 meses (prazo 1 ano); 2 itens de Meta Ads aguardando aprovação há 9 dias (limite 5). Google Ads (69 dias, prazo 90) e CRM (85 dias, prazo 180) ainda dentro do prazo",
   },
   "ninho-casa-decor": {
-    situacao: "critico",
-    apontar:
-      "CRM sem nenhuma automação há 156 dias (mais de 2x o prazo de 60); último ajuste de site/CRO há 13 meses (prazo 6)",
-  },
-  "patas-pet-store": {
     situacao: "atencao",
     apontar:
-      "20 tarefas concluídas nos últimos 30 dias, nenhuma de Google Ads; última ação em Google Ads há 54 dias (prazo 30). 1 item aguardando aprovação há 4 dias (ainda dentro do limite)",
+      "Último ajuste de site/CRO há 13 meses (prazo 1 ano); CRM sem automação há 156 dias, perto do prazo de 180",
+  },
+  "patas-pet-store": {
+    situacao: "ok",
+    apontar:
+      "Nenhum alerta: Google Ads há 54 dias, dentro do prazo de 90. 1 item aguardando aprovação há 4 dias (ainda dentro do limite)",
   },
   "vitta-suplementos": {
     situacao: "atencao",
@@ -91,7 +98,7 @@ export const GABARITO_PLANILHA: Record<
   "mundo-kids": {
     situacao: "ok",
     apontar:
-      "CRO há cerca de 5,5 meses (prazo 6): no máximo um aviso de \"perto do prazo\". 1 item aguardando há 1 dia: não deve alertar",
+      "Nenhum alerta: CRO há cerca de 5,5 meses (prazo 1 ano). 1 item aguardando há 1 dia: não deve alertar",
   },
   "raiz-organicos": {
     situacao: "critico",
@@ -328,7 +335,10 @@ export function contratosPlanilha(): Contrato[] {
 }
 
 export function montarPlanilha(): RadarSnapshot {
+  const { campanhas, revisoes } = campanhasDeExemplo()
   return {
+    campanhas,
+    revisoes,
     clients: CLIENTES_PLANILHA.map((c) => ({ ...c })),
     frentes: FRENTES_PLANILHA.map((f) => ({ ...f })),
     contratos: contratosPlanilha(),

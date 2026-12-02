@@ -33,9 +33,9 @@ Em `src/lib/domain/rules.ts` (funções puras; "hoje" é sempre parâmetro):
 
 | Regra | Valor |
 |---|---|
-| Perto do prazo (id. interno `atencao`) | dias >= 75% do prazo e <= prazo: aviso, **não** alerta |
+| Perto do prazo (id. interno `atencao`) | dias >= 80% do prazo e <= prazo: entra na fila do Radar como "perto do prazo", mas **não** conta como alerta da situação |
 | Atrasada | dias > prazo |
-| Crítica | dias >= `criticoAposDias`, ou nunca teve ação |
+| Crítica | dias > `criticoAposDias` (2x o prazo), ou nunca teve ação; loja em criação: >= 60 dias sem retorno |
 | Sem histórico (`semHistorico`) | frente de `FRENTES_SEM_HISTORICO_INFORMATIVO` (hoje só `cro`) sem nenhuma ação concluída: informativo, em dia, **não** é "nunca", sem alerta nem oportunidade, fora de "Problemas". Dívida: virar coluna da tabela `frentes` |
 | Alerta | par atrasado ou crítico + par com aprovação travada (cada um é uma oportunidade) |
 | Aprovação travada | aguardando há **mais** de `limiteAprovacaoDias` dias |
@@ -44,7 +44,7 @@ Em `src/lib/domain/rules.ts` (funções puras; "hoje" é sempre parâmetro):
 | Próxima oportunidade | crítica > atrasada > aprovação travada; empate pelo maior número de dias parado |
 | "Nova" | venceu o prazo há até 14 dias |
 
-Prazos da planilha (prazo / vira crítico após): Google Ads 30/60, Meta Ads 15/30, CRM/Automações 60/120, Comunicação do site 14/28, Desenvolvimento · loja em criação 30/60, CRO/Melhorias do site 180/360.
+Prazos da versão final (prazo / vira crítico após): Google Ads 90/180, Meta Ads 15/30, CRM/Automações 180/360, Comunicação do site 14/28, Loja em criação 30/60 (bloqueio em 90), CRO/Melhorias do site 365/730. Tabelas novas (só adicionam): `dispensas`, `campanhas` e `revisoes_campanha` (SQL em `docs/migracoes/`).
 
 ## API (`src/app/api/radar/...`)
 

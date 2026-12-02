@@ -26,6 +26,12 @@ function repoFalso(sobrescrever: Partial<RadarRepository> = {}) {
     carregar: vi.fn(async () => structuredClone(seed)),
     registrarAcao: vi.fn(async () => {}),
     atualizarStatusAcao: vi.fn(async () => {}),
+    removerAcao: vi.fn(async () => {}),
+    dispensar: vi.fn(async () => {}),
+    removerDispensa: vi.fn(async () => {}),
+    criarCampanha: vi.fn(async () => {}),
+    removerCampanha: vi.fn(async () => {}),
+    marcarRevisao: vi.fn(async () => {}),
     salvarCheckup: vi.fn(async (i) => ({
       alteradas: [],
       acoes: [],
@@ -304,7 +310,7 @@ describe("demais operações otimistas", () => {
     ])
   })
 
-  it("atualizarConfiguracao: recalcula 'hoje' e reverte em falha", async () => {
+  it("atualizarConfiguracao: no modo demonstração a data fica fixa; reverte em falha", async () => {
     const repo = repoFalso({
       atualizarConfiguracao: vi
         .fn<RadarRepository["atualizarConfiguracao"]>()
@@ -314,7 +320,9 @@ describe("demais operações otimistas", () => {
     await store.getState().iniciar()
     const agoraAntes = store.getState().agora
     const p = store.getState().atualizarConfiguracao({ dataReferencia: "2026-12-01" })
-    expect(new Date(store.getState().agora).toISOString().slice(0, 10)).toBe("2026-12-01")
+    expect(store.getState().configuracao.dataReferencia).toBe("2026-12-01")
+    // Modo demonstração: o "hoje" continua 13/11/2026.
+    expect(store.getState().agora).toBe(agoraAntes)
     expect(await p).toBe(false)
     expect(store.getState().agora).toBe(agoraAntes)
     expect(store.getState().configuracao.dataReferencia).toBe("2026-11-13")

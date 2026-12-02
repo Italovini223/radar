@@ -10,7 +10,10 @@ import {
   type Atribuicao,
   type Checkup,
   type Configuracao,
+  type Campanha,
+  type Dispensa,
   type Frente,
+  type RevisaoCampanha,
   type RadarSnapshot,
   type ResultadoAds,
   type StatusAcao,
@@ -31,6 +34,12 @@ import {
   configuracaoParaLinha,
   contratoDeLinha,
   contratoParaLinha,
+  campanhaDeLinha,
+  campanhaParaLinha,
+  dispensaDeLinha,
+  dispensaParaLinha,
+  revisaoDeLinha,
+  revisaoParaLinha,
   frenteDeLinha,
   frenteParaLinha,
 } from "./mapeamento"
@@ -55,8 +64,23 @@ const ORDEM_REMOCAO: ReadonlyArray<[Tabela, string]> = [
   ["clientes", "id"],
 ]
 
+/**
+ * Tabelas novas da versão final (ex.: `dispensas`) podem ainda não existir no
+ * Supabase de produção até a migração ser aplicada (docs/migracoes). Sem
+ * elas, o app continua funcionando: a leitura volta vazia e só a gravação
+ * daquela funcionalidade falha (e o app desfaz a mudança com um aviso).
+ */
+async function opcional<T>(p: Promise<T>, vazio: T, tabela: Tabela): Promise<T> {
+  try {
+    return await p
+  } catch (e) {
+    console.warn(`[radar] tabela opcional "${tabela}" indisponível: ${e instanceof Error ? e.message : String(e)}`)
+    return vazio
+  }
+}
+
 export async function carregarSnapshot(banco: Banco): Promise<RadarSnapshot> {
-  const [clientes, frentes, contratos, acoes, checkups, atribuicoes, config] =
+  const [clientes, frentes, contratos, acoes, checkups, atribuicoes, config, dispensas, campanhas, revisoes] =
     await Promise.all([
       banco.selecionar("clientes", { ordenarPor: ["nome"] }),
       banco.selecionar("frentes", { ordenarPor: ["ordem", "id"] }),
@@ -65,6 +89,21 @@ export async function carregarSnapshot(banco: Banco): Promise<RadarSnapshot> {
       banco.selecionar("checkups", { ordenarPor: ["data", "id"] }),
       banco.selecionar("atribuicoes", { ordenarPor: ["data", "oportunidade_id"] }),
       banco.selecionar("configuracoes", { onde: { id: 1 } }),
+      opcional(
+        banco.selecionar("dispensas", { ordenarPor: ["data", "id"] }),
+        [] as Linha[],
+        "dispensas"
+      ),
+      opcional(
+        banco.selecionar("campanhas", { ordenarPor: ["inicio", "id"] }),
+        [] as Linha[],
+        "campanhas"
+      ),
+      opcional(
+        banco.selecionar("revisoes_campanha", { ordenarPor: ["campanha_id", "ordem"] }),
+        [] as Linha[],
+        "revisoes_campanha"
+      ),
     ])
   return {
     clients: clientes.map(clienteDeLinha),
@@ -74,6 +113,9 @@ export async function carregarSnapshot(banco: Banco): Promise<RadarSnapshot> {
     checkups: checkups.map(checkupDeLinha),
     atribuicoes: atribuicoes.map(atribuicaoDeLinha),
     configuracao: configuracaoDeLinha(config[0]),
+    dispensas: dispensas.map(dispensaDeLinha),
+    campanhas: campanhas.map(campanhaDeLinha),
+    revisoes: revisoes.map(revisaoDeLinha),
   }
 }
 
@@ -152,7 +194,8 @@ export async function registrarAcao(banco: Banco, entrada: NovaAcao): Promise<Ac
 export async function atualizarStatusAcao(
   banco: Banco,
   id: string,
-  status: StatusAcao
+  status: StatusAcao,
+  aguardandoDesde?: string
 ): Promise<Acao> {
   const [atual] = await banco.selecionar("acoes", { onde: { id } })
   if (!atual) throw new ErroNaoEncontrado("Ação")
@@ -162,7 +205,7 @@ export async function atualizarStatusAcao(
     status,
     aguardandoDesde:
       status === "aguardando_aprovacao"
-        ? (acao.aguardandoDesde ?? acao.data)
+        ? (aguardandoDesde ?? acao.aguardandoDesde ?? acao.data)
         : undefined,
     concluidaEm:
       status === "concluida" ? (acao.concluidaEm ?? acao.data) : undefined,
@@ -179,6 +222,73 @@ export async function atualizarStatusAcao(
     id
   )
   return acaoDeLinha(linha)
+}
+
+/** Remove uma ação (usado pelo "Desfazer" de "Registrar ação feita"). */
+export async function removerAcao(banco: Banco, id: string): Promise<void> {
+  const [atual] = await banco.selecionar("acoes", { onde: { id } })
+  if (!atual) throw new ErroNaoEncontrado("Ação")
+  await banco.remover("acoes", "id", [id])
+}
+
+/** Dispensa um alerta com justificativa (obrigatória). */
+export async function dispensar(banco: Banco, d: Dispensa): Promise<Dispensa> {
+  await exigir(banco, "clientes", "id", d.clientId, "Cliente")
+  if (!d.motivo.trim()) throw new ErroRegra("Explique por que o alerta não faz sentido agora.")
+  if (await existe(banco, "dispensas", "id", d.id)) {
+    throw new ErroConflito("Já existe uma dispensa com este id.")
+  }
+  const linha = dispensaParaLinha({ ...d, motivo: d.motivo.trim() })
+  await banco.inserir("dispensas", [linha])
+  return dispensaDeLinha(linha)
+}
+
+/** Desfaz uma dispensa (o alerta volta para a fila). */
+export async function removerDispensa(banco: Banco, id: string): Promise<void> {
+  await banco.remover("dispensas", "id", [id])
+}
+
+/** Cria a campanha com as revisões (geradas no domínio a partir da importância). */
+export async function criarCampanha(
+  banco: Banco,
+  campanha: Campanha,
+  revisoes: RevisaoCampanha[]
+): Promise<Campanha> {
+  await exigir(banco, "clientes", "id", campanha.clientId, "Cliente")
+  if (campanha.fim < campanha.inicio) {
+    throw new ErroRegra("O fim da campanha precisa ser depois do início.")
+  }
+  if (revisoes.some((r) => r.campanhaId !== campanha.id)) {
+    throw new ErroRegra("Revisão de outra campanha.")
+  }
+  if (await existe(banco, "campanhas", "id", campanha.id)) {
+    throw new ErroConflito("Já existe uma campanha com este id.")
+  }
+  await banco.inserir("campanhas", [campanhaParaLinha(campanha)])
+  if (revisoes.length > 0) {
+    try {
+      await banco.inserir("revisoes_campanha", revisoes.map(revisaoParaLinha))
+    } catch (e) {
+      // Sem transação: não deixa campanha sem revisões para trás.
+      await banco.remover("campanhas", "id", [campanha.id])
+      throw e
+    }
+  }
+  return campanha
+}
+
+/** Remove a campanha e as revisões ("Desfazer" de "Nova campanha"). */
+export async function removerCampanha(banco: Banco, id: string): Promise<void> {
+  await banco.remover("revisoes_campanha", "campanha_id", [id])
+  await banco.remover("campanhas", "id", [id])
+}
+
+/** Marca (ou desmarca) uma revisão como feita. */
+export async function marcarRevisao(banco: Banco, id: string, feita: boolean): Promise<void> {
+  if (!(await existe(banco, "revisoes_campanha", "id", id))) {
+    throw new ErroNaoEncontrado("Revisão")
+  }
+  await banco.atualizar("revisoes_campanha", { feita }, "id", id)
 }
 
 export interface EntradaSalvarCheckup {
@@ -336,6 +446,10 @@ async function lerTabelas(banco: Banco): Promise<Array<[Tabela, Linha[]]>> {
 }
 
 async function limparTudo(banco: Banco): Promise<void> {
+  // Tabela nova: se ainda não existir no banco, não impede o reset.
+  await opcional(banco.removerTudo("dispensas", "id"), undefined, "dispensas")
+  await opcional(banco.removerTudo("revisoes_campanha", "id"), undefined, "revisoes_campanha")
+  await opcional(banco.removerTudo("campanhas", "id"), undefined, "campanhas")
   for (const [tabela, chave] of ORDEM_REMOCAO) await banco.removerTudo(tabela, chave)
 }
 
@@ -402,6 +516,20 @@ export async function importarDataset(
     await limparTudo(banco)
     await gravarTabelas(banco, novas)
     await banco.upsert("configuracoes", [configuracaoParaLinha(d.configuracao)], "id")
+    // Campanhas de exemplo: tabelas novas; se ainda não existirem, o resto da
+    // demonstração é restaurado mesmo assim.
+    if ((d.campanhas ?? []).length > 0) {
+      await opcional(
+        banco.inserir("campanhas", (d.campanhas ?? []).map(campanhaParaLinha)),
+        undefined,
+        "campanhas"
+      )
+      await opcional(
+        banco.inserir("revisoes_campanha", (d.revisoes ?? []).map(revisaoParaLinha)),
+        undefined,
+        "revisoes_campanha"
+      )
+    }
   } catch (erro) {
     try {
       await limparTudo(banco)

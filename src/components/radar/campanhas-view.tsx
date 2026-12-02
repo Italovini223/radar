@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { format, parseISO } from "date-fns"
 
 import { BotaoCliente } from "@/components/radar/alerta-item"
@@ -22,6 +22,7 @@ import {
 import { novoId } from "@/lib/domain/checkup"
 import type { Campanha, Importancia, RevisaoCampanha } from "@/lib/domain/types"
 import { useRadar } from "@/lib/hooks"
+import { useEntrada } from "@/lib/motion/use-entrada"
 import { useVisao } from "@/lib/perfil"
 import { useRadarStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
@@ -74,6 +75,9 @@ function ConteudoCampanhas() {
   const marcarRevisao = useRadarStore((s) => s.marcarRevisao)
   const [nova, setNova] = useState(false)
   const nomes = useMemo(() => new Map(clients.map((c) => [c.id, c.nome])), [clients])
+  // Movimento: entrada da tela. Antes dos retornos antecipados abaixo.
+  const raiz = useRef<HTMLDivElement>(null)
+  useEntrada(raiz)
 
   if (area === "mp") return <AreaPrevista />
   if (!temMarketing(area)) {
@@ -98,8 +102,8 @@ function ConteudoCampanhas() {
   )
 
   return (
-    <div className="flex flex-col gap-[18px]">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div ref={raiz} className="flex flex-col gap-[18px]">
+      <div data-entra className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[1.875rem] leading-tight font-normal">Campanhas em andamento</h1>
           <p className="mt-1 text-base text-muted-foreground">
@@ -110,7 +114,7 @@ function ConteudoCampanhas() {
         <Button onClick={() => setNova(true)}>Nova campanha</Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div data-entra className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {NIVEIS.map((n) => (
           <div key={n.imp} className="rounded-[18px] bg-panel px-5 py-[18px]">
             <div className={cn("text-xs", n.cor)}>{n.imp} importância</div>
@@ -132,6 +136,7 @@ function ConteudoCampanhas() {
           return (
             <div
               key={c.id}
+              data-entra
               className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-panel px-5 py-4"
             >
               <span className="flex flex-wrap items-center gap-2.5">
@@ -149,7 +154,7 @@ function ConteudoCampanhas() {
         }
         const revs = revisoesDa(c.id, revisoes)
         return (
-          <section key={c.id} className="flex flex-col gap-3 rounded-[18px] bg-panel px-5 py-[18px]">
+          <section key={c.id} data-entra className="flex flex-col gap-3 rounded-[18px] bg-panel px-5 py-[18px]">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="flex flex-wrap items-center gap-2.5">
                 <BotaoCliente id={c.clientId} nome={nome} />

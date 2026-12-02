@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, use, useMemo, useState } from "react"
+import { Suspense, use, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 
 import { RotuloCategoria } from "@/components/radar/alerta-item"
@@ -28,6 +28,8 @@ import { formatarDias } from "@/lib/domain/opportunities"
 import { pessoaDe } from "@/lib/domain/pessoas"
 import type { Frente, StatusFrente } from "@/lib/domain/types"
 import { useRadar } from "@/lib/hooks"
+import { useEntrada } from "@/lib/motion/use-entrada"
+import { useFlipLista } from "@/lib/motion/use-flip-lista"
 import { useAlertas, useVisao } from "@/lib/perfil"
 import { cn } from "@/lib/utils"
 
@@ -132,6 +134,15 @@ function Conteudo({ id }: { id: string }) {
     return itens.sort((a, b) => b.data.localeCompare(a.data) || b.chave.localeCompare(a.chave))
   }, [acoes, atribuicoes, dispensas, id, area])
 
+  // Movimento: entrada da tela (blocos e barras) e histórico que acende a
+  // ação recém-registrada. Antes do retorno antecipado abaixo.
+  const raiz = useRef<HTMLDivElement>(null)
+  const historicoRef = useRef<HTMLOListElement>(null)
+  useEntrada(raiz)
+  useFlipLista(historicoRef, historico.slice(0, 30).map((h) => h.chave).join("|"), {
+    destaqueEntrada: true,
+  })
+
   if (area === "mp") return <AreaPrevista />
 
   const voltar = (
@@ -195,9 +206,9 @@ function Conteudo({ id }: { id: string }) {
   ].join("\n")
 
   return (
-    <div className="flex flex-col gap-[18px]">
+    <div ref={raiz} className="flex flex-col gap-[18px]">
       {voltar}
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div data-entra className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-[1.875rem] leading-tight font-normal">{cliente.nome}</h1>
@@ -214,7 +225,7 @@ function Conteudo({ id }: { id: string }) {
       </div>
 
       <div className="flex flex-wrap items-start gap-4">
-        <section className="min-w-0 flex-[999_1_540px] rounded-[18px] bg-panel px-5 py-[18px]">
+        <section data-entra className="min-w-0 flex-[999_1_540px] rounded-[18px] bg-panel px-5 py-[18px]">
           <h2 className="text-base">Frentes · tempo desde a última ação</h2>
           {linhas.map((s) => {
             const f = frentePorId.get(s.frenteId)
@@ -233,7 +244,7 @@ function Conteudo({ id }: { id: string }) {
         </section>
 
         <aside className="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
-          <section className="flex flex-col gap-2.5 rounded-[18px] bg-panel px-5 py-[18px]">
+          <section data-entra className="flex flex-col gap-2.5 rounded-[18px] bg-panel px-5 py-[18px]">
             <h2 className="text-base">
               {alertas.length} {alertas.length === 1 ? "alerta aberto" : "alertas abertos"}
             </h2>
@@ -285,7 +296,7 @@ function Conteudo({ id }: { id: string }) {
           </section>
 
           {campanhasDoCliente.length ? (
-            <section className="flex flex-col gap-2.5 rounded-[18px] bg-panel px-5 py-[18px]">
+            <section data-entra className="flex flex-col gap-2.5 rounded-[18px] bg-panel px-5 py-[18px]">
               <h2 className="text-base">Campanhas</h2>
               {campanhasDoCliente.map((c) => {
                 const atrasadas = revisoesDa(c.id, revisoes).filter(
@@ -311,14 +322,14 @@ function Conteudo({ id }: { id: string }) {
             </section>
           ) : null}
 
-          <section className="flex flex-col gap-2 rounded-[18px] bg-panel px-5 py-[18px]">
+          <section data-entra className="flex flex-col gap-2 rounded-[18px] bg-panel px-5 py-[18px]">
             <h2 className="text-base">Histórico</h2>
             {historico.length === 0 ? (
               <p className="text-sm text-muted-foreground">Sem registros ainda.</p>
             ) : (
-              <ol className="flex max-h-[420px] flex-col gap-2 overflow-y-auto pr-1">
+              <ol ref={historicoRef} className="relative flex max-h-[420px] flex-col gap-2 overflow-y-auto pr-1">
                 {historico.slice(0, 30).map((h) => (
-                  <li key={h.chave} className="grid grid-cols-[48px_1fr] gap-2.5 text-sm">
+                  <li key={h.chave} data-flip-id={h.chave} className="grid grid-cols-[48px_1fr] gap-2.5 text-sm">
                     <span className="tnum text-muted-foreground">{diaMes(h.data)}</span>
                     <span>
                       {h.texto}
@@ -396,6 +407,7 @@ function LinhaFrente({
       <div className="relative h-1.5 rounded-[3px] bg-line" aria-hidden>
         {s.semHistorico ? null : (
           <i
+            data-cresce
             className={cn("absolute inset-y-0 left-0 block rounded-[3px]", BARRA_ESTADO[s.estado])}
             style={{ width: `${largura}%` }}
           />

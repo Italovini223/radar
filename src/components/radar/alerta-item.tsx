@@ -74,7 +74,9 @@ export function AlertaItem({
         : { texto: "Ver proposta", acao: () => aoAbrir("proposta") }
 
   return (
-    <article className="grid grid-cols-1 items-center gap-3.5 rounded-[18px] bg-panel px-5 py-4 md:grid-cols-[minmax(0,1fr)_auto]">
+    <article
+      data-flip-id={alerta.id}
+      className="grid grid-cols-1 items-center gap-3.5 rounded-[18px] bg-panel px-5 py-4 md:grid-cols-[minmax(0,1fr)_auto]">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <BotaoCliente id={alerta.clientId} nome={clienteNome} />

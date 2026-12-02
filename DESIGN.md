@@ -153,12 +153,13 @@ O guia também define o **radar circular** (anel externo com marcações a cada 
 
 Animação serve para mostrar **mudança de dado** e **entrada de tela**, nunca para enfeitar. Feita com GSAP (`gsap` + `@gsap/react`), centralizada em `src/lib/motion/`: `gsap.ts` (registro único), `tokens.ts` (durações 0,15 a 0,6 s; curvas `power2.out` e `power3.out`, nada elástico), `movimento.ts` (`gsap.matchMedia()` com `prefers-reduced-motion`), `use-entrada.ts`, `numero.tsx` (contagem), `use-flip-lista.ts` (listas) e `aparece.ts` (confirmações inline).
 
-- **Só transform e opacidade.** Única exceção: a largura (`flex-grow`) dos segmentos da barra de saúde, porque é o dado.
+- **Só transform e opacidade.** As barras crescem com `scaleX` a partir da esquerda; a largura real delas não é animada.
 - **Tudo dentro de `useGSAP` com `scope`** (ou ref de função, no caso dos diálogos); nada de GSAP durante a renderização no servidor. Sem ScrollTrigger, ScrollSmoother nem SplitText: é ferramenta de operação.
 - **Com `prefers-reduced-motion: reduce` não há movimento**: o estado final aparece na hora.
-- Entrada de tela: blocos marcados com `data-entra` sobem 8 px e aparecem em sequência (0,04 s).
-- Painel de saúde: números contam até o novo valor (0,6 s), os segmentos da barra crescem até a proporção nova (partindo da última mostrada) e o sublinhado do indicador selecionado desliza.
-- Lista do Radar, Grade, Clientes e linha do tempo da ficha: quem fica desliza para o novo lugar (FLIP), quem entra sobe e aparece, quem sai deixa um fantasma que some. Na Grade, a célula que mudou de estado pisca (opacidade, 0,6 s).
+- Entrada de tela (Radar, Grade, Ficha, Campanhas, Check-up, Configurações): `useEntrada(ref)` faz os blocos marcados com `data-entra` subirem 8 px e aparecerem em sequência (0,04 s). A troca skeleton → conteúdo é essa mesma entrada.
+- Barras ("Alertas por frente" da Grade e frentes da Ficha): marcadas com `data-cresce`, crescem da esquerda (`scaleX` 0 a 1, 0,6 s) logo depois dos blocos.
+- Números (contadores do Radar, totais da Grade, selo da dock): `<Numero valor chave>` conta até o novo valor (0,6 s), partindo do último mostrado. O leitor de tela lê só o valor final.
+- Lista do Radar e histórico da Ficha (`useFlipLista`, `data-flip-id`): quem fica desliza para o novo lugar (FLIP próprio, não o plugin Flip do GSAP), quem entra sobe e aparece, e na lista do Radar quem sai deixa um fantasma que some (alerta resolvido ou dispensado). No histórico, a ação recém-registrada acende e se apaga.
 - Diálogos: opacidade + escala 0,98 a 1 (0,18 s) na abertura e no fechamento; "Copiado" e "Atribuída ao setor ..." entram com fade + 4 px.
 
 ## Política de ícones

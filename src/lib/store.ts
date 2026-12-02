@@ -9,6 +9,7 @@ import {
   ErroApi,
   type RadarRepository,
 } from "./data/repository"
+import { campanhasDeExemplo } from "./domain/campanhas"
 import { aplicarCheckup, novoId, type EntradaCheckup } from "./domain/checkup"
 import { parseISO } from "date-fns"
 
@@ -39,6 +40,13 @@ export interface RadarState extends RadarSnapshot {
   dispensas: Dispensa[]
   campanhas: Campanha[]
   revisoes: RevisaoCampanha[]
+  /**
+   * true = a tabela ainda não existe no banco (migração não aplicada): as
+   * campanhas de exemplo e as dispensas ficam só na tela, sem gravar. Somem
+   * ao recarregar a página.
+   */
+  campanhasLocais: boolean
+  dispensasLocais: boolean
   /** Falso até a primeira carga terminar (as telas mostram skeleton). */
   ready: boolean
   erro: string | null
@@ -102,6 +110,8 @@ type Dados = Pick<
   | "dispensas"
   | "campanhas"
   | "revisoes"
+  | "campanhasLocais"
+  | "dispensasLocais"
   | "configuracao"
 >
 
@@ -115,6 +125,8 @@ const vazio: Dados = {
   dispensas: [],
   campanhas: [],
   revisoes: [],
+  campanhasLocais: false,
+  dispensasLocais: false,
   configuracao: CONFIGURACAO_PADRAO,
 }
 
@@ -169,6 +181,26 @@ export function criarRadarStore(repo: RadarRepository) {
      * `otimista` aplica já; `reverter` desfaz só esta mudança (sem apagar
      * mudanças posteriores); `chamar` grava no servidor.
      */
+    /**
+     * Campanhas, revisões e dispensas do snapshot. Sem as tabelas no banco,
+     * usa as campanhas de exemplo da demonstração só na tela.
+     */
+    function novas(snap: RadarSnapshot) {
+      const faltam = snap.tabelasAusentes ?? []
+      const campanhasLocais = faltam.includes("campanhas") || faltam.includes("revisoes_campanha")
+      const exemplo = campanhasLocais ? campanhasDeExemplo() : null
+      return {
+        dispensas: snap.dispensas ?? [],
+        dispensasLocais: faltam.includes("dispensas"),
+        campanhas: exemplo ? exemplo.campanhas : (snap.campanhas ?? []),
+        revisoes: exemplo ? exemplo.revisoes : (snap.revisoes ?? []),
+        campanhasLocais,
+      }
+    }
+    /** Grava no servidor, ou só na tela quando a tabela ainda não existe. */
+    const gravar = (local: boolean, fn: () => Promise<void>) =>
+      local ? Promise.resolve() : fn()
+
     async function mutar<T = void>(args: {
       otimista: () => void
       reverter: () => void
@@ -209,9 +241,7 @@ export function criarRadarStore(repo: RadarRepository) {
             set({
               ...snap,
               contratos: snap.contratos ?? [],
-              dispensas: snap.dispensas ?? [],
-              campanhas: snap.campanhas ?? [],
-              revisoes: snap.revisoes ?? [],
+              ...novas(snap),
               ready: true,
               erro: null,
               vazio: vazioNoBanco,
@@ -238,9 +268,7 @@ export function criarRadarStore(repo: RadarRepository) {
           set({
             ...snap,
             contratos: snap.contratos ?? [],
-            dispensas: snap.dispensas ?? [],
-            campanhas: snap.campanhas ?? [],
-            revisoes: snap.revisoes ?? [],
+            ...novas(snap),
             ready: true,
             erro: null,
             vazio: false,
@@ -356,7 +384,7 @@ export function criarRadarStore(repo: RadarRepository) {
           otimista: () => set((s) => ({ dispensas: [...s.dispensas, nova] })),
           reverter: () =>
             set((s) => ({ dispensas: s.dispensas.filter((x) => x.id !== nova.id) })),
-          chamar: () => repo.dispensar(nova),
+          chamar: () => gravar(get().dispensasLocais, () => repo.dispensar(nova)),
           falha: "Não foi possível dispensar o alerta.",
         })
         return ok ? nova : null
@@ -369,7 +397,7 @@ export function criarRadarStore(repo: RadarRepository) {
           otimista: () =>
             set((s) => ({ dispensas: s.dispensas.filter((x) => x.id !== id) })),
           reverter: () => set((s) => ({ dispensas: [...s.dispensas, antes] })),
-          chamar: () => repo.removerDispensa(id),
+          chamar: () => gravar(get().dispensasLocais, () => repo.removerDispensa(id)),
           falha: "Não foi possível desfazer a dispensa.",
         })
       },
@@ -383,7 +411,7 @@ export function criarRadarStore(repo: RadarRepository) {
               campanhas: s.campanhas.filter((x) => x.id !== c.id),
               revisoes: s.revisoes.filter((x) => x.campanhaId !== c.id),
             })),
-          chamar: () => repo.criarCampanha(c, revs),
+          chamar: () => gravar(get().campanhasLocais, () => repo.criarCampanha(c, revs)),
           falha: "Não foi possível criar a campanha.",
         }),
 
@@ -399,7 +427,7 @@ export function criarRadarStore(repo: RadarRepository) {
             })),
           reverter: () =>
             set((s) => ({ campanhas: [...s.campanhas, c], revisoes: [...s.revisoes, ...revs] })),
-          chamar: () => repo.removerCampanha(id),
+          chamar: () => gravar(get().campanhasLocais, () => repo.removerCampanha(id)),
           falha: "Não foi possível desfazer a campanha.",
         })
       },
@@ -410,7 +438,7 @@ export function criarRadarStore(repo: RadarRepository) {
         return mutar({
           otimista: () => trocar(feita),
           reverter: () => trocar(!feita),
-          chamar: () => repo.marcarRevisao(id, feita),
+          chamar: () => gravar(get().campanhasLocais, () => repo.marcarRevisao(id, feita)),
           falha: "Não foi possível salvar a revisão.",
         })
       },

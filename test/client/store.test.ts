@@ -355,3 +355,48 @@ describe("demais operações otimistas", () => {
     vi.unstubAllGlobals()
   })
 })
+
+describe("sem as tabelas novas no banco (só na tela)", () => {
+  const semTabelas = (faltam: string[]) => {
+    const seed = buildSeed()
+    return repoFalso({
+      carregar: vi.fn(async () => ({ ...structuredClone(seed), tabelasAusentes: faltam })),
+      resetar: vi.fn(async () => ({ ...structuredClone(seed), tabelasAusentes: faltam })),
+    })
+  }
+
+  it("mostra as campanhas de exemplo e marca revisões sem chamar o servidor", async () => {
+    const repo = semTabelas(["campanhas", "revisoes_campanha", "dispensas"])
+    const store = criarRadarStore(repo)
+    await store.getState().iniciar()
+    const s = store.getState()
+    expect(s.campanhasLocais).toBe(true)
+    expect(s.campanhas.map((c) => c.nome)).toEqual(["Black Friday", "Natal", "Fim de semana 20% off"])
+    const rev = s.revisoes.find((r) => !r.feita)!
+    expect(await s.marcarRevisao(rev.id, true)).toBe(true)
+    expect(store.getState().revisoes.find((r) => r.id === rev.id)?.feita).toBe(true)
+    expect(repo.marcarRevisao).not.toHaveBeenCalled()
+  })
+
+  it("dispensa só na tela e 'Restaurar dados' volta as campanhas ao exemplo", async () => {
+    const repo = semTabelas(["campanhas", "revisoes_campanha", "dispensas"])
+    const store = criarRadarStore(repo)
+    await store.getState().iniciar()
+    const d = await store.getState().dispensar({ alertaId: "parada:x:y", clientId: "x", motivo: "teste" })
+    expect(d).not.toBeNull()
+    expect(repo.dispensar).not.toHaveBeenCalled()
+    const rev = store.getState().revisoes[2]
+    await store.getState().marcarRevisao(rev.id, !rev.feita)
+    await store.getState().resetarDemo()
+    expect(store.getState().revisoes.find((r) => r.id === rev.id)?.feita).toBe(rev.feita)
+  })
+
+  it("com as tabelas no banco, grava no servidor normalmente", async () => {
+    const repo = semTabelas([])
+    const store = criarRadarStore(repo)
+    await store.getState().iniciar()
+    expect(store.getState().campanhasLocais).toBe(false)
+    await store.getState().dispensar({ alertaId: "parada:x:y", clientId: "x", motivo: "teste" })
+    expect(repo.dispensar).toHaveBeenCalled()
+  })
+})

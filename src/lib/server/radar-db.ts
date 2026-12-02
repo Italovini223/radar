@@ -80,6 +80,15 @@ async function opcional<T>(p: Promise<T>, vazio: T, tabela: Tabela): Promise<T> 
 }
 
 export async function carregarSnapshot(banco: Banco): Promise<RadarSnapshot> {
+  // Tabelas novas que ainda não existem no banco (migração não aplicada): o
+  // app mostra os dados de exemplo só na tela, sem gravar.
+  const ausentes: string[] = []
+  const ler = (tabela: Tabela, ordenarPor: string[]) =>
+    banco.selecionar(tabela, { ordenarPor }).catch((e: unknown) => {
+      console.warn(`[radar] tabela opcional "${tabela}" indisponível: ${e instanceof Error ? e.message : String(e)}`)
+      ausentes.push(tabela)
+      return [] as Linha[]
+    })
   const [clientes, frentes, contratos, acoes, checkups, atribuicoes, config, dispensas, campanhas, revisoes] =
     await Promise.all([
       banco.selecionar("clientes", { ordenarPor: ["nome"] }),
@@ -89,21 +98,9 @@ export async function carregarSnapshot(banco: Banco): Promise<RadarSnapshot> {
       banco.selecionar("checkups", { ordenarPor: ["data", "id"] }),
       banco.selecionar("atribuicoes", { ordenarPor: ["data", "oportunidade_id"] }),
       banco.selecionar("configuracoes", { onde: { id: 1 } }),
-      opcional(
-        banco.selecionar("dispensas", { ordenarPor: ["data", "id"] }),
-        [] as Linha[],
-        "dispensas"
-      ),
-      opcional(
-        banco.selecionar("campanhas", { ordenarPor: ["inicio", "id"] }),
-        [] as Linha[],
-        "campanhas"
-      ),
-      opcional(
-        banco.selecionar("revisoes_campanha", { ordenarPor: ["campanha_id", "ordem"] }),
-        [] as Linha[],
-        "revisoes_campanha"
-      ),
+      ler("dispensas", ["data", "id"]),
+      ler("campanhas", ["inicio", "id"]),
+      ler("revisoes_campanha", ["campanha_id", "ordem"]),
     ])
   return {
     clients: clientes.map(clienteDeLinha),
@@ -116,6 +113,7 @@ export async function carregarSnapshot(banco: Banco): Promise<RadarSnapshot> {
     dispensas: dispensas.map(dispensaDeLinha),
     campanhas: campanhas.map(campanhaDeLinha),
     revisoes: revisoes.map(revisaoDeLinha),
+    tabelasAusentes: ausentes,
   }
 }
 

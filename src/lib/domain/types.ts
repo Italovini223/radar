@@ -249,4 +249,9 @@ export interface RadarSnapshot {
   /** Campanhas e revisões (tabelas novas; vazias se ainda não existirem no banco). */
   campanhas?: Campanha[]
   revisoes?: RevisaoCampanha[]
+  /**
+   * Tabelas novas que o servidor não encontrou no banco (migração ainda não
+   * aplicada). Nesse caso a tela usa dados de exemplo locais, sem gravar.
+   */
+  tabelasAusentes?: string[]
 }

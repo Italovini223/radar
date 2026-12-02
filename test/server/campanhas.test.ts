@@ -60,5 +60,11 @@ describe("campanhas (tabelas novas)", () => {
     const snap = await resetar(banco)
     expect(snap.clients).toHaveLength(10)
     expect(snap.campanhas).toEqual([])
+    expect(snap.tabelasAusentes).toContain("campanhas")
+  })
+
+  it("com todas as tabelas, nenhuma aparece como ausente", async () => {
+    const snap = await carregarSnapshot(new BancoFake().semear(buildSeed()))
+    expect(snap.tabelasAusentes).toEqual([])
   })
 })

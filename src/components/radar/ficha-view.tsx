@@ -1,502 +1,64 @@
 "use client"
 
-import { Suspense, use, useMemo, useRef, useState } from "react"
+import { Suspense, use, useMemo, useState } from "react"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
-import { format, parseISO } from "date-fns"
-import { ptBR } from "date-fns/locale"
-import { toast } from "sonner"
 
-import { AcaoDialog, ROTULO_STATUS } from "@/components/radar/acao-dialog"
-import { ConfirmacaoPosAcao } from "@/components/radar/confirmacao-pos-acao"
-import { EstadoBadge, SituacaoBadge } from "@/components/radar/estado"
-import { PainelCliente } from "@/components/radar/painel-cliente"
-import { PessoasAtraso } from "@/components/radar/pessoas-atraso"
-import { PilhaAvatares } from "@/components/pessoas/avatar-pessoa"
+import { RotuloCategoria } from "@/components/radar/alerta-item"
+import { registrarAcaoHoje } from "@/components/radar/acoes-alerta"
+import { AreaPrevista } from "@/components/radar/area-prevista"
 import {
-  ComDados,
-  PageHeading,
-  PageSkeleton,
-} from "@/components/radar/page-states"
+  DialogoAlerta,
+  copiarTexto,
+  type ModoDialogo,
+} from "@/components/radar/dialogos-alerta"
+import { ComDados, PageSkeleton } from "@/components/radar/page-states"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { Textarea } from "@/components/ui/textarea"
 import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  ROTULO_STATUS_AREA,
+  statusNaArea,
+  textoPrazo,
+  type AlertaRadar,
+  type StatusNaArea,
+} from "@/lib/domain/alertas"
+import { ROTULO_AREA, frenteNaArea, infoFrente } from "@/lib/domain/areas"
 import { formatarDias } from "@/lib/domain/opportunities"
-import { pessoasEmAtraso, pessoasPorFrente } from "@/lib/domain/pessoas"
-import { textoBlocoBloqueio } from "@/lib/domain/rotulos"
-import { situacaoDaGrade } from "@/lib/domain/rules"
-import type { StatusAcao } from "@/lib/domain/types"
+import { pessoaDe } from "@/lib/domain/pessoas"
+import type { Frente, StatusFrente } from "@/lib/domain/types"
 import { useRadar } from "@/lib/hooks"
-import { useEntrada } from "@/lib/motion/use-entrada"
-import { useFlipLista } from "@/lib/motion/use-flip-lista"
-import { useRadarStore } from "@/lib/store"
+import { useAlertas, useVisao } from "@/lib/perfil"
 import { cn } from "@/lib/utils"
-import { nomeCurtoFrente } from "@/lib/domain/frentes"
 
-const ROTULO_ADS = {
-  estavel: "estável",
-  caindo: "caindo",
-  subindo: "subindo",
-} as const
-
-function data(iso: string) {
-  return format(parseISO(iso), "d 'de' MMM yyyy", { locale: ptBR })
+const TAG_STATUS: Record<StatusNaArea, string> = {
+  critico: "bg-state-crit-soft text-state-crit",
+  atencao: "bg-state-late-soft text-state-late",
+  perto: "bg-state-warn-soft text-state-warn",
+  em_dia: "bg-pill text-state-ok",
 }
 
-function Conteudo({ id }: { id: string }) {
-  const {
-    clients,
-    frentes,
-    acoes,
-    grade,
-    oportunidades,
-    checkups,
-    hoje,
-    configuracao,
-  } = useRadar()
-  const atualizarStatus = useRadarStore((s) => s.atualizarStatusAcao)
-  const destaque = useSearchParams().get("frente") ?? undefined
-  const [dialogo, setDialogo] = useState(false)
+const TAG_ESTADO: Record<StatusFrente["estado"], string> = {
+  critica: "bg-state-crit-soft text-state-crit",
+  atrasada: "bg-state-late-soft text-state-late",
+  atencao: "bg-state-warn-soft text-state-warn",
+  em_dia: "bg-panel-hi text-muted-foreground",
+}
 
-  const cliente = clients.find((c) => c.id === id)
-  const frentePorId = useMemo(
-    () => new Map(frentes.map((f) => [f.id, f])),
-    [frentes]
-  )
-  const linhas = useMemo(
-    () => grade.filter((g) => g.clientId === id),
-    [grade, id]
-  )
-  const timeline = useMemo(
-    () =>
-      acoes
-        .filter((a) => a.clientId === id)
-        .sort(
-          (a, b) =>
-            b.data.localeCompare(a.data) || b.id.localeCompare(a.id)
-        ),
-    [acoes, id]
-  )
-  const pessoasDaFrente = useMemo(() => pessoasPorFrente(acoes, id), [acoes, id])
-  const emAtraso = useMemo(
-    () => pessoasEmAtraso(linhas, acoes, id),
-    [linhas, acoes, id]
-  )
-  const ultimoCheckup = useMemo(
-    () =>
-      checkups
-        .filter((c) => c.clientId === id)
-        .sort((a, b) => b.data.localeCompare(a.data))[0],
-    [checkups, id]
-  )
+const BARRA_ESTADO: Record<StatusFrente["estado"], string> = {
+  critica: "bg-state-crit-bar",
+  atrasada: "bg-state-late-bar",
+  atencao: "bg-brand",
+  em_dia: "bg-ink-3",
+}
 
-  const raiz = useRef<HTMLDivElement>(null)
-  const timelineRef = useRef<HTMLOListElement>(null)
-  useFlipLista(timelineRef, timeline.map((a) => a.id).join("|"), {
-    destaqueEntrada: true,
-  })
-  useEntrada(raiz)
+/** "2026-11-03" -> "03/11". */
+const diaMes = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 
-  if (!cliente) {
-    return (
-      <Empty className="border py-14">
-        <EmptyHeader>
-          <EmptyTitle>Cliente não encontrado</EmptyTitle>
-          <EmptyDescription>
-            Esse cliente não existe nos dados do Radar.
-          </EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          <Button asChild size="sm" dica="Voltar para a lista de clientes">
-            <Link href="/clientes">Ver todos os clientes</Link>
-          </Button>
-        </EmptyContent>
-      </Empty>
-    )
-  }
-
-  const emDia = linhas.filter((l) => l.estado === "em_dia").length
-  const situacao = situacaoDaGrade(linhas)
-  const naoContratadas = frentes.filter(
-    (f) => !linhas.some((l) => l.frenteId === f.id)
-  )
-  // Loja em criação: relógio de retorno do cliente e contagem até o bloqueio.
-  const linhaLoja = linhas.find((l) => l.relogio === "retorno_cliente")
-  const lojaEmCriacao = cliente.tipo === "loja_em_criacao"
-  const nOpps = oportunidades.filter((o) => o.clientId === id).length
-
-  function mudarStatus(acaoId: string, status: StatusAcao, msg: string) {
-    atualizarStatus(acaoId, status)
-    toast.success(msg)
-  }
-
+export function FichaView({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <div ref={raiz}>
-      <PageHeading
-        title={cliente.nome}
-        description={
-          <>
-            <SituacaoBadge situacao={situacao} className="mr-2 align-middle" />
-            {[cliente.nicho, cliente.responsavel].filter(Boolean).join(" · ")}
-            {cliente.nicho || cliente.responsavel ? " · " : null}
-            <span className="tnum">
-              {emDia} de {linhas.length} frentes em dia, {nOpps}{" "}
-              {nOpps === 1 ? "oportunidade" : "oportunidades"}
-            </span>
-          </>
-        }
-        actions={
-          <>
-            <Button
-              asChild
-              variant="outline"
-              dica="Revisar de uma vez a data da última ação em cada frente"
-            >
-              <Link href={`/checkup?cliente=${cliente.id}`}>
-                Fazer check-up
-              </Link>
-            </Button>
-            <Button
-              dica="Registrar o que foi feito numa frente: o prazo volta a contar do zero"
-              onClick={() => setDialogo(true)}
-            >
-              Registrar ação
-            </Button>
-          </>
-        }
-      />
-
-      <ConfirmacaoPosAcao clienteId={cliente.id} className="mb-6" />
-
-      {lojaEmCriacao ? (
-        <section
-          aria-labelledby="titulo-loja"
-          data-entra
-          data-testid="bloco-loja-em-criacao"
-          className={cn(
-            "mb-6 rounded-lg bg-card p-4 sm:p-5",
-            linhaLoja &&
-              linhaLoja.diasParaBloqueio !== null &&
-              linhaLoja.diasParaBloqueio <= 0 &&
-              "border-state-crit-line bg-state-crit-soft"
-          )}
-        >
-          <h2 id="titulo-loja" className="legenda">
-            Loja em criação
-          </h2>
-          {linhaLoja && linhaLoja.dias !== null && linhaLoja.diasParaBloqueio !== null ? (
-            <>
-              <p className="tnum mt-1 text-lg font-medium">
-                {textoBlocoBloqueio(
-                  linhaLoja.dias,
-                  linhaLoja.diasParaBloqueio,
-                  configuracao.bloqueioContratualDias
-                )}
-              </p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                O relógio conta desde a entrega mais antiga que aguarda o
-                retorno do cliente
-                {linhaLoja.aguardandoDesde ? ` (${data(linhaLoja.aguardandoDesde)})` : ""}.
-                Follow-ups concluídos não reiniciam a contagem.
-              </p>
-            </>
-          ) : (
-            <p className="mt-1 text-base">
-              Nenhuma entrega aguardando o retorno do cliente.
-            </p>
-          )}
-        </section>
-      ) : null}
-
-      <PainelCliente
-        clienteId={cliente.id}
-        linhas={linhas}
-        acoes={acoes}
-        hoje={hoje}
-        frentePorId={frentePorId}
-        ultimaAcao={timeline[0]?.data}
-      />
-
-      {linhas.some((l) => l.estado === "atrasada" || l.estado === "critica") ? (
-        <PessoasAtraso
-          clienteId={cliente.id}
-          pessoas={emAtraso}
-          frentePorId={frentePorId}
-        />
-      ) : null}
-
-      <div className="grid gap-8 min-[1400px]:grid-cols-[minmax(0,1fr)_24rem]">
-        <section aria-labelledby="titulo-frentes" className="min-w-0">
-          <h2 id="titulo-frentes" className="mb-3 text-xl font-medium">
-            Frentes
-          </h2>
-          {/* Abaixo de md: um cartão por frente, com o Estado visível. */}
-          <ul className="flex flex-col gap-3 md:hidden">
-            {linhas.map((l) => {
-              const f = frentePorId.get(l.frenteId)
-              if (!f) return null
-              return (
-                <li
-                  key={l.frenteId}
-                  data-entra
-                  data-destaque={destaque === l.frenteId || undefined}
-                  className={cn(
-                    "rounded-lg bg-card p-4",
-                    destaque === l.frenteId && "border-foreground bg-secondary"
-                  )}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                    <div>
-                      <p className="font-medium">{nomeCurtoFrente(f)}</p>
-                      <p className="text-sm text-muted-foreground">{f.setor}</p>
-                    </div>
-                    <div className="flex flex-col items-end gap-1">
-                      <EstadoBadge estado={l.estado} nunca={l.nunca} semHistorico={l.semHistorico} />
-                      {l.travada ? (
-                        <span className="text-sm font-medium text-state-warn">
-                          Aprovação travada
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="mt-3 flex items-center gap-2">
-                    <span className="legenda">Responsável</span>
-                    <PilhaAvatares
-                      pessoas={pessoasDaFrente.get(l.frenteId) ?? []}
-                      alerta={l.estado === "atrasada" || l.estado === "critica"}
-                    />
-                  </div>
-                  <dl className="tnum mt-3 grid grid-cols-3 gap-x-3 text-sm">
-                    <div>
-                      <dt className="text-muted-foreground">Última ação</dt>
-                      <dd>{l.ultimaAcao ? data(l.ultimaAcao) : l.semHistorico ? "Sem histórico" : "Nunca"}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">
-                        {l.relogio === "retorno_cliente" ? "Sem retorno há" : "Parado há"}
-                      </dt>
-                      <dd>{l.dias === null ? (l.semHistorico ? "Sem histórico" : "Nunca") : formatarDias(l.dias)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Prazo</dt>
-                      <dd>{l.prazoDias} dias</dd>
-                    </div>
-                  </dl>
-                </li>
-              )
-            })}
-          </ul>
-
-          <div
-            data-entra
-            className="hidden overflow-hidden rounded-lg bg-card md:block"
-          >
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead scope="col" className="h-11 px-4 text-sm font-medium text-foreground">
-                    Frente
-                  </TableHead>
-                  <TableHead scope="col" className="text-sm font-medium text-foreground">
-                    Última ação
-                  </TableHead>
-                  <TableHead scope="col" className="text-sm font-medium text-foreground">
-                    Parado há
-                  </TableHead>
-                  <TableHead scope="col" className="text-sm font-medium text-foreground">
-                    Prazo
-                  </TableHead>
-                  <TableHead scope="col" className="text-sm font-medium text-foreground">
-                    Estado
-                  </TableHead>
-                  <TableHead scope="col" className="pr-4 text-sm font-medium text-foreground">
-                    Responsável
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {linhas.map((l) => {
-                  const f = frentePorId.get(l.frenteId)
-                  if (!f) return null
-                  return (
-                    <TableRow
-                      key={l.frenteId}
-                      data-destaque={destaque === l.frenteId || undefined}
-                      className={cn(
-                        destaque === l.frenteId && "bg-secondary hover:bg-secondary"
-                      )}
-                    >
-                      <TableCell className="px-4 py-2.5">
-                        <span className="font-medium">{nomeCurtoFrente(f)}</span>
-                        <span className="block text-sm text-muted-foreground">
-                          {f.setor}
-                        </span>
-                      </TableCell>
-                      <TableCell className="tnum text-muted-foreground">
-                        {l.ultimaAcao ? data(l.ultimaAcao) : "Nunca"}
-                      </TableCell>
-                      <TableCell className="tnum">
-                        {l.dias === null ? (l.semHistorico ? "Sem histórico" : "Nunca") : formatarDias(l.dias)}
-                        {l.relogio === "retorno_cliente" ? (
-                          <span className="block text-xs text-muted-foreground">
-                            sem retorno do cliente
-                          </span>
-                        ) : null}
-                      </TableCell>
-                      <TableCell className="tnum text-muted-foreground">
-                        {l.prazoDias} dias
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                          <EstadoBadge estado={l.estado} nunca={l.nunca} semHistorico={l.semHistorico} />
-                          {l.travada ? (
-                            <span className="text-sm font-medium text-state-warn">
-                              Aprovação travada
-                            </span>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                      <TableCell className="pr-4">
-                        <PilhaAvatares
-                          pessoas={pessoasDaFrente.get(l.frenteId) ?? []}
-                          alerta={l.estado === "atrasada" || l.estado === "critica"}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
-          </div>
-          {naoContratadas.length > 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">
-              Não contratadas (não entram nos alertas):{" "}
-              {naoContratadas.map((f) => nomeCurtoFrente(f)).join(", ")}.
-            </p>
-          ) : null}
-          <p className="mt-3 text-xs text-muted-foreground">
-            {ultimoCheckup ? (
-              <>
-                Último check-up em {data(ultimoCheckup.data)}
-                {ultimoCheckup.resultadoAds
-                  ? `. Resultado de Ads informado: ${ROTULO_ADS[ultimoCheckup.resultadoAds]}.`
-                  : "."}{" "}
-                O resultado de Ads é anotação manual e não muda os alertas.
-              </>
-            ) : (
-              "Nenhum check-up registrado para este cliente."
-            )}
-          </p>
-        </section>
-
-        <section aria-labelledby="titulo-timeline" className="min-w-0">
-          <div className="mb-3 flex items-baseline justify-between gap-3">
-            <h2 id="titulo-timeline" className="text-xl font-medium">
-              Linha do tempo
-            </h2>
-            {timeline.length > 0 ? (
-              <span className="legenda tnum">
-                {timeline.length} {timeline.length === 1 ? "ação" : "ações"}
-              </span>
-            ) : null}
-          </div>
-          {timeline.length === 0 ? (
-            <Empty className="border py-10">
-              <EmptyHeader>
-                <EmptyTitle>Nenhuma ação registrada</EmptyTitle>
-                <EmptyDescription>
-                  Registre a primeira ação ou faça um check-up.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <ol
-              ref={timelineRef}
-              tabIndex={0}
-              aria-label={`Linha do tempo: ${timeline.length} ações, da mais recente para a mais antiga`}
-              className="flex max-h-[min(40rem,calc(100svh-11rem))] flex-col overflow-y-auto overscroll-contain rounded-lg bg-card outline-none [scrollbar-gutter:stable] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            >
-              {timeline.map((a) => {
-                const f = frentePorId.get(a.frenteId)
-                return (
-                  <li
-                    key={a.id}
-                    data-entra
-                    data-flip-id={a.id}
-                    className="flex flex-col gap-1.5 border-b px-4 py-3 last:border-b-0"
-                  >
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                      <time dateTime={a.data} className="tnum font-medium text-foreground">
-                        {data(a.data)}
-                      </time>
-                      <span className="font-medium text-foreground">
-                        {f ? nomeCurtoFrente(f) : a.frenteId}
-                      </span>
-                      {a.status !== "concluida" ? (
-                        <span className="font-medium text-state-warn">
-                          {ROTULO_STATUS[a.status]}
-                        </span>
-                      ) : null}
-                      {a.origem === "checkup" ? <span>via check-up</span> : null}
-                      {a.responsavel ? <span>{a.responsavel}</span> : null}
-                    </div>
-                    <p className="text-sm">{a.titulo}</p>
-                    {a.status === "aguardando_aprovacao" ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="w-fit"
-                        dica="O cliente aprovou: concluir a entrega e destravar a frente"
-                        onClick={() =>
-                          mudarStatus(a.id, "concluida", "Entrega aprovada e concluída.")
-                        }
-                      >
-                        Marcar como aprovada
-                      </Button>
-                    ) : null}
-                    {a.status === "em_andamento" ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="w-fit"
-                        dica="Marcar esta ação como feita: conta como última ação da frente"
-                        onClick={() =>
-                          mudarStatus(a.id, "concluida", "Ação concluída.")
-                        }
-                      >
-                        Marcar como concluída
-                      </Button>
-                    ) : null}
-                  </li>
-                )
-              })}
-            </ol>
-          )}
-        </section>
-      </div>
-
-      <AcaoDialog
-        aberto={dialogo}
-        onOpenChange={setDialogo}
-        cliente={cliente}
-        frentes={frentes.filter((f) => linhas.some((l) => l.frenteId === f.id))}
-        frenteInicial={destaque}
-        hoje={hoje}
-      />
-    </div>
+    <Suspense fallback={<PageSkeleton rows={4} />}>
+      <Carregador params={params} />
+    </Suspense>
   )
 }
 
@@ -509,10 +71,299 @@ function Carregador({ params }: { params: Promise<{ id: string }> }) {
   )
 }
 
-export function FichaView({ params }: { params: Promise<{ id: string }> }) {
+interface ItemHistorico {
+  data: string
+  texto: string
+  quem?: string
+  chave: string
+}
+
+/**
+ * Ficha do cliente (no lugar da aba Clientes): status NA ÁREA, frentes com o
+ * tempo desde a última ação e a barra até o prazo, alertas abertos e o
+ * histórico (ações, atribuições e dispensas com justificativa).
+ */
+function Conteudo({ id }: { id: string }) {
+  const { clients, frentes, grade, acoes, atribuicoes, dispensas } = useRadar()
+  const { todos } = useAlertas()
+  const { area, perfil } = useVisao()
+  const [aberto, setAberto] = useState<{ alerta: AlertaRadar; modo: ModoDialogo } | null>(null)
+  const [pauta, setPauta] = useState(false)
+  const [ocupado, setOcupado] = useState<string | null>(null)
+
+  const cliente = clients.find((c) => c.id === id)
+  const linhas = useMemo(
+    () => grade.filter((g) => g.clientId === id && frenteNaArea(g.frenteId, area)),
+    [grade, id, area]
+  )
+  const alertas = useMemo(() => todos.filter((a) => a.clientId === id), [todos, id])
+
+  const historico = useMemo<ItemHistorico[]>(() => {
+    const itens: ItemHistorico[] = []
+    for (const a of acoes) {
+      if (a.clientId !== id || !frenteNaArea(a.frenteId, area)) continue
+      if (a.status === "em_andamento") continue
+      itens.push({
+        chave: a.id,
+        data: a.status === "aguardando_aprovacao" ? (a.aguardandoDesde ?? a.data) : a.data,
+        texto:
+          a.status === "aguardando_aprovacao"
+            ? `${a.titulo}: enviado para aprovação do cliente`
+            : a.titulo,
+        quem: pessoaDe(a.responsavel)?.nome,
+      })
+    }
+    for (const t of atribuicoes) {
+      if (!t.oportunidadeId.includes(`:${id}:`)) continue
+      const frenteId = t.oportunidadeId.split(":")[2]
+      if (frenteId && !frenteNaArea(frenteId, area)) continue
+      itens.push({ chave: `atr-${t.oportunidadeId}`, data: t.data, texto: t.texto })
+    }
+    for (const d of dispensas) {
+      if (d.clientId !== id) continue
+      itens.push({
+        chave: d.id,
+        data: d.data,
+        texto: `Alerta dispensado: ${d.motivo}`,
+        quem: d.responsavel,
+      })
+    }
+    return itens.sort((a, b) => b.data.localeCompare(a.data) || b.chave.localeCompare(a.chave))
+  }, [acoes, atribuicoes, dispensas, id, area])
+
+  if (area === "mp") return <AreaPrevista />
+
+  const voltar = (
+    <Button variant="ghost" asChild className="self-start">
+      <Link href="/grade">← Voltar para a Grade</Link>
+    </Button>
+  )
+
+  if (!cliente || linhas.length === 0) {
+    return (
+      <div className="flex flex-col gap-4">
+        {voltar}
+        <p className="rounded-[18px] bg-panel px-5 py-10 text-center text-muted-foreground">
+          {cliente
+            ? `${cliente.nome} não tem frentes na área ${area === "todas" ? "atual" : ROTULO_AREA[area]}.`
+            : "Cliente não encontrado."}
+        </p>
+      </div>
+    )
+  }
+
+  const status = statusNaArea(alertas)
+  const frentePorId = new Map(frentes.map((f) => [f.id, f]))
+  const equipe = area === "dev" ? "gestão do projeto: Luiz" : "planejamento: Thereza e Juliana"
+
+  async function registrar(f: Frente) {
+    if (!cliente) return
+    setOcupado(f.id)
+    await registrarAcaoHoje(cliente.nome, cliente.id, f, perfil.nome)
+    setOcupado(null)
+  }
+
+  const textoPauta = [
+    `Pauta · ${cliente.nome}`,
+    "",
+    alertas.length
+      ? `Pontos de atenção:\n${alertas.map((a) => `• ${a.titulo}`).join("\n")}`
+      : "Sem alertas abertos.",
+    "",
+    "Oportunidades para propor:",
+    alertas
+      .filter((a) => a.tipo === "parada" && a.frenteId)
+      .map((a) => `• ${frentePorId.get(a.frenteId!)?.nome ?? a.frenteId}`)
+      .join("\n") || "• nenhuma no momento",
+  ].join("\n")
+
   return (
-    <Suspense fallback={<PageSkeleton rows={4} />}>
-      <Carregador params={params} />
-    </Suspense>
+    <div className="flex flex-col gap-[18px]">
+      {voltar}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-[1.875rem] leading-tight font-normal">{cliente.nome}</h1>
+            <span className={cn("rounded-full px-2.5 py-[3px] text-xs font-medium", TAG_STATUS[status])}>
+              {ROTULO_STATUS_AREA[status]}
+            </span>
+          </div>
+          <p className="mt-1 text-base text-muted-foreground">
+            {cliente.nicho} · {equipe} · status na área{" "}
+            {area === "todas" ? "(todas)" : ROTULO_AREA[area]}
+          </p>
+        </div>
+        <Button onClick={() => setPauta(true)}>Preparar pauta da reunião</Button>
+      </div>
+
+      <div className="flex flex-wrap items-start gap-4">
+        <section className="min-w-0 flex-[999_1_540px] rounded-[18px] bg-panel px-5 py-[18px]">
+          <h2 className="text-base">Frentes · tempo desde a última ação</h2>
+          {linhas.map((s) => {
+            const f = frentePorId.get(s.frenteId)
+            if (!f) return null
+            return (
+              <LinhaFrente
+                key={f.id}
+                frente={f}
+                s={s}
+                ocupado={ocupado === f.id}
+                aoRegistrar={() => void registrar(f)}
+              />
+            )
+          })}
+        </section>
+
+        <aside className="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
+          <section className="flex flex-col gap-2.5 rounded-[18px] bg-panel px-5 py-[18px]">
+            <h2 className="text-base">
+              {alertas.length} {alertas.length === 1 ? "alerta aberto" : "alertas abertos"}
+            </h2>
+            {alertas.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nenhum alerta. Cliente em dia.</p>
+            ) : (
+              alertas.map((a) => (
+                <div key={a.id} className="rounded-[14px] bg-panel-hi px-3.5 py-3">
+                  <RotuloCategoria categoria={a.categoria} />
+                  <div className="mt-1 text-sm font-medium">{a.titulo}</div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setAberto({ alerta: a, modo: a.tipo === "aprovacao" ? "cobrar" : "proposta" })
+                      }
+                    >
+                      {a.tipo === "aprovacao" ? "Cobrar cliente" : "Ver proposta"}
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setAberto({ alerta: a, modo: "dispensar" })}>
+                      Dispensar
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </section>
+
+          <section className="flex flex-col gap-2 rounded-[18px] bg-panel px-5 py-[18px]">
+            <h2 className="text-base">Histórico</h2>
+            {historico.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Sem registros ainda.</p>
+            ) : (
+              <ol className="flex max-h-[420px] flex-col gap-2 overflow-y-auto pr-1">
+                {historico.slice(0, 30).map((h) => (
+                  <li key={h.chave} className="grid grid-cols-[48px_1fr] gap-2.5 text-sm">
+                    <span className="tnum text-muted-foreground">{diaMes(h.data)}</span>
+                    <span>
+                      {h.texto}
+                      {h.quem ? <span className="text-muted-foreground"> · {h.quem}</span> : null}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </aside>
+      </div>
+
+      <DialogoAlerta
+        alerta={aberto?.alerta ?? null}
+        modo={aberto?.modo ?? "proposta"}
+        aoFechar={() => setAberto(null)}
+      />
+
+      <Dialog open={pauta} onOpenChange={setPauta}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">
+          <PautaReuniao titulo={cliente.nome} inicial={textoPauta} aoFechar={() => setPauta(false)} />
+        </DialogContent>
+      </Dialog>
+
+    </div>
+  )
+}
+
+function LinhaFrente({
+  frente,
+  s,
+  ocupado,
+  aoRegistrar,
+}: {
+  frente: Frente
+  s: StatusFrente
+  ocupado: boolean
+  aoRegistrar: () => void
+}) {
+  const info = infoFrente(frente)
+  const loja = s.relogio === "retorno_cliente" || frente.id === "desenvolvimento"
+  // Barra: metade = prazo, cheia = 2x o prazo. Loja: cheia = bloqueio (90 dias).
+  const referencia = loja ? 45 : frente.prazoDias
+  const largura = s.dias === null ? 100 : Math.min(100, (s.dias / (2 * referencia)) * 100)
+  const tag = s.semHistorico
+    ? "sem histórico"
+    : s.dias === null
+      ? "nunca teve ação"
+      : `${formatarDias(s.dias)}${loja ? " sem retorno" : ""} · ${loja ? "bloqueio em 90 dias" : `prazo ${textoPrazo(frente.prazoDias)}`}`
+
+  return (
+    <div className="flex flex-col gap-2 border-b border-line py-3.5 last:border-b-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <b className="font-medium">{frente.nome}</b>
+        <span
+          className={cn(
+            "rounded-full px-2.5 py-[3px] text-xs font-medium",
+            s.semHistorico ? TAG_ESTADO.em_dia : TAG_ESTADO[s.estado]
+          )}
+        >
+          {tag}
+        </span>
+      </div>
+      <div className="relative h-1.5 rounded-[3px] bg-line" aria-hidden>
+        {s.semHistorico ? null : (
+          <i
+            className={cn("absolute inset-y-0 left-0 block rounded-[3px]", BARRA_ESTADO[s.estado])}
+            style={{ width: `${largura}%` }}
+          />
+        )}
+        <s className="absolute -top-[3px] -bottom-[3px] left-1/2 block w-0.5 bg-ink" />
+      </div>
+      <div className="text-sm text-muted-foreground">
+        Responsável: {info.responsavel} · {info.setor}
+        {info.consultar ? ` · consultar: ${info.consultar}` : ""}
+      </div>
+      <div>
+        <Button variant="outline" size="sm" disabled={ocupado} onClick={aoRegistrar}>
+          Registrar ação hoje
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function PautaReuniao({
+  titulo,
+  inicial,
+  aoFechar,
+}: {
+  titulo: string
+  inicial: string
+  aoFechar: () => void
+}) {
+  const [texto, setTexto] = useState(inicial)
+  return (
+    <div className="flex flex-col gap-4">
+      <DialogTitle className="pr-8 text-xl">Pauta da reunião · {titulo}</DialogTitle>
+      <Textarea
+        aria-label="Pauta da reunião"
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+        className="min-h-64 w-full rounded-[12px] border border-line bg-panel px-3 py-2.5 text-base"
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => void copiarTexto(texto)}>Copiar pauta</Button>
+        <Button variant="ghost" onClick={aoFechar}>
+          Fechar
+        </Button>
+      </div>
+    </div>
   )
 }

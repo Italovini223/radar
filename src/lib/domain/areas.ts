@@ -213,3 +213,6 @@ export function perfilPorId(id: string | null | undefined): PerfilEquipe {
 export function areaEfetiva(perfil: PerfilEquipe, escolhida: AreaVisao): AreaVisao {
   return perfil.area ?? escolhida
 }
+
+/** Data da última RMR (reunião mensal de resultados) da demonstração. */
+export const DATA_ULTIMA_RMR = "2026-11-03"

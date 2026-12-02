@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 
 import { Dica } from "@/components/ui/dica"
 import { estaAtivo, navDaArea } from "@/components/layout/nav-itens"
+import { Numero } from "@/lib/motion/numero"
 import { useAlertas } from "@/lib/perfil"
 import { cn } from "@/lib/utils"
 
@@ -55,7 +56,7 @@ export function Dock() {
                         aria-hidden
                         className="tnum absolute top-0.5 right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-state-crit-bar px-1 text-[0.625rem] leading-none font-medium text-ink"
                       >
-                        {selo}
+                        <Numero valor={selo} chave="dock:urgentes" />
                       </span>
                     ) : null}
                   </Link>

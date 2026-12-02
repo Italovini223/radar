@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { format } from "date-fns"
 import { ptBR } from "date-fns/locale"
@@ -18,6 +18,9 @@ import {
 } from "@/lib/domain/alertas"
 import { ROTULO_AREA, temMarketing } from "@/lib/domain/areas"
 import { useRadar } from "@/lib/hooks"
+import { Numero } from "@/lib/motion/numero"
+import { useEntrada } from "@/lib/motion/use-entrada"
+import { useFlipLista } from "@/lib/motion/use-flip-lista"
 import { useAlertas, usePerfilStore } from "@/lib/perfil"
 import { cn } from "@/lib/utils"
 
@@ -66,11 +69,19 @@ function ConteudoRadar() {
 
   const nomes = useMemo(() => new Map(clients.map((c) => [c.id, c.nome])), [clients])
 
-  if (area === "mp") return <AreaPrevista />
-
   const base = soMeu ? meus : todos
   const lista = filtro ? base.filter((a) => a.categoria === filtro) : base
   const mostrados = tudo ? lista : lista.slice(0, LIMITE_LISTA)
+
+  // Movimento: entrada da tela e lista que reorganiza (filtro, "Ver todos",
+  // alerta resolvido). Os hooks ficam antes do retorno antecipado abaixo.
+  const raiz = useRef<HTMLDivElement>(null)
+  const filaRef = useRef<HTMLDivElement>(null)
+  useEntrada(raiz)
+  useFlipLista(filaRef, mostrados.map((a) => a.id).join("|"), { fantasmas: true })
+
+  if (area === "mp") return <AreaPrevista />
+
   const contar = (c: CategoriaAlerta) => base.filter((a) => a.categoria === c)
   const revisoesPendentes = temMarketing(area) ? todos.filter((a) => a.tipo === "campanha").length : 0
 
@@ -78,8 +89,8 @@ function ConteudoRadar() {
     setEstado({ chave, filtro: filtro === c ? null : c, tudo: false })
 
   return (
-    <div className="flex flex-col gap-[18px]">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div ref={raiz} className="flex flex-col gap-[18px]">
+      <div data-entra className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[1.875rem] leading-tight font-normal">Para agir hoje</h1>
           <p className="mt-1.5 text-xs text-muted-foreground">
@@ -112,7 +123,7 @@ function ConteudoRadar() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div data-entra className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {CONTADORES.map((c) => {
           const itens = contar(c.cat)
           const clientes = new Set(itens.map((a) => a.clientId)).size
@@ -134,14 +145,14 @@ function ConteudoRadar() {
                 </span>{" "}
                 {c.rotulo}
               </span>
-              <b
+              <Numero
+                valor={itens.length}
+                chave={`radar:${c.cat}`}
                 className={cn(
                   "tnum mt-1 block text-[1.875rem] leading-tight font-normal",
                   c.cat === "crit" && "text-state-crit"
                 )}
-              >
-                {itens.length}
-              </b>
+              />
               <span className="text-xs text-muted-foreground">
                 em {clientes} {clientes === 1 ? "cliente" : "clientes"}
               </span>
@@ -152,6 +163,7 @@ function ConteudoRadar() {
 
       {revisoesPendentes > 0 ? (
         <Link
+          data-entra
           href="/campanhas"
           className="flex flex-wrap items-center justify-between gap-2.5 rounded-[18px] bg-state-warn-soft px-5 py-3.5 outline-none hover:brightness-[.98] focus-visible:outline-2 focus-visible:outline-ring"
         >
@@ -163,7 +175,7 @@ function ConteudoRadar() {
         </Link>
       ) : null}
 
-      <div className="flex flex-col gap-2.5">
+      <div ref={filaRef} data-entra className="relative flex flex-col gap-2.5">
         {mostrados.length === 0 ? (
           <div className="rounded-[18px] bg-panel px-5 py-10 text-center text-muted-foreground">
             Nada pendente aqui. A fila está em dia.
@@ -203,7 +215,7 @@ function ConteudoRadar() {
         </Button>
       ) : null}
 
-      <p className="legenda">
+      <p data-entra className="legenda">
         Perto do prazo = a partir de 80% do prazo da frente. Crítica = mais de 2 vezes o prazo.
         Para ver a carteira inteira, abra a <Link href="/grade" className="link-texto">Grade</Link>.
       </p>

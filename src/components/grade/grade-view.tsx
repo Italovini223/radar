@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 
@@ -24,6 +24,8 @@ import { formatarDias } from "@/lib/domain/opportunities"
 import { toISODate } from "@/lib/domain/rules"
 import type { StatusFrente } from "@/lib/domain/types"
 import { useRadar } from "@/lib/hooks"
+import { Numero } from "@/lib/motion/numero"
+import { useEntrada } from "@/lib/motion/use-entrada"
 import { useAlertas } from "@/lib/perfil"
 import { cn } from "@/lib/utils"
 
@@ -48,6 +50,9 @@ function ConteudoGrade() {
   const { clients, frentes: todas, grade: gradeToda, acoes, hoje } = useRadar()
   const { todos: alertas, area } = useAlertas()
   const [pautaAberta, setPautaAberta] = useState(false)
+  // Movimento: entrada da tela (blocos e barras). Antes do retorno antecipado.
+  const raiz = useRef<HTMLDivElement>(null)
+  useEntrada(raiz)
 
   const frentes = useMemo(() => todas.filter((f) => frenteNaArea(f.id, area)), [todas, area])
   const grade = useMemo(
@@ -82,8 +87,8 @@ function ConteudoGrade() {
   const colunas = { gridTemplateColumns: `minmax(150px,1.6fr) repeat(${frentes.length}, minmax(84px,1fr))` }
 
   return (
-    <div className="flex flex-col gap-[18px]">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div ref={raiz} className="flex flex-col gap-[18px]">
+      <div data-entra className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[1.875rem] leading-tight font-normal">Grade da carteira</h1>
           <p className="mt-1 text-base text-muted-foreground">
@@ -93,7 +98,7 @@ function ConteudoGrade() {
         <Button onClick={() => setPautaAberta(true)}>Pauta da RMR</Button>
       </div>
 
-      <section className="flex flex-col gap-3 rounded-[18px] bg-panel px-5 py-[18px]">
+      <section data-entra className="flex flex-col gap-3 rounded-[18px] bg-panel px-5 py-[18px]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base">Desde a última RMR ({diaMes(DATA_ULTIMA_RMR)})</h2>
           <span className="text-sm text-muted-foreground">substitui o repasse da RQR</span>
@@ -101,7 +106,11 @@ function ConteudoGrade() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="rounded-[14px] bg-panel-hi px-4 py-3.5">
             <div className="text-xs text-state-ok">✓ Resolvidos</div>
-            <b className="tnum text-[1.75rem] leading-tight font-normal">{resolvidos.length}</b>
+            <Numero
+              valor={resolvidos.length}
+              chave="grade:resolvidos"
+              className="tnum text-[1.75rem] leading-tight font-normal"
+            />
             <span className="ml-1.5 text-xs text-muted-foreground">tarefas concluídas</span>
             <ul className="mt-1.5 flex flex-col gap-1">
               {resolvidos.slice(0, 5).map((a) => (
@@ -114,7 +123,11 @@ function ConteudoGrade() {
           </div>
           <div className="rounded-[14px] bg-panel-hi px-4 py-3.5">
             <div className="text-xs text-state-crit">▲ Ainda abertos</div>
-            <b className="tnum text-[1.75rem] leading-tight font-normal">{abertos.length}</b>
+            <Numero
+              valor={abertos.length}
+              chave="grade:abertos"
+              className="tnum text-[1.75rem] leading-tight font-normal"
+            />
             <ul className="mt-1.5 flex flex-col gap-1">
               {abertos.slice(0, 5).map((a) => (
                 <li key={a.id} className="text-sm text-muted-foreground">
@@ -130,13 +143,14 @@ function ConteudoGrade() {
         </p>
       </section>
 
-      <section className="flex flex-col gap-3.5 rounded-[18px] bg-panel px-5 py-[18px]">
+      <section data-entra className="flex flex-col gap-3.5 rounded-[18px] bg-panel px-5 py-[18px]">
         <h2 className="text-base">Alertas por frente</h2>
         <div className="grid grid-cols-2 gap-[18px] sm:grid-cols-3 lg:grid-cols-6">
           {barras.map((b) => (
             <div key={b.frente.id}>
               <div className="text-sm text-muted-foreground">{b.frente.nome.split(" /")[0]}</div>
               <div
+                data-cresce
                 className="my-2 flex h-2 gap-[3px]"
                 role="img"
                 aria-label={`${b.frente.nome}: ${b.fora} fora do prazo, ${b.perto} perto, ${b.total - b.fora - b.perto} em dia`}
@@ -148,7 +162,7 @@ function ConteudoGrade() {
                   style={{ flex: `${b.total - b.fora - b.perto} 0 0` }}
                 />
               </div>
-              <b className="font-semibold">{b.fora}</b>{" "}
+              <Numero valor={b.fora} chave={`grade:fora:${b.frente.id}`} className="font-semibold" />{" "}
               <span className="text-sm text-muted-foreground">fora · {b.perto} perto</span>
             </div>
           ))}
@@ -160,7 +174,7 @@ function ConteudoGrade() {
         ) : null}
       </section>
 
-      <section className="overflow-x-auto rounded-[18px] bg-panel px-5 py-[18px]">
+      <section data-entra className="overflow-x-auto rounded-[18px] bg-panel px-5 py-[18px]">
         <div
           className="flex flex-col gap-[7px]"
           style={{ minWidth: `${200 + frentes.length * 95}px` }}
@@ -219,7 +233,7 @@ function ConteudoGrade() {
         </div>
       </section>
 
-      <p className="legenda">
+      <p data-entra className="legenda">
         Clique no nome ou em qualquer célula para abrir a ficha do cliente.
         {frentes.some((f) => f.id === "desenvolvimento")
           ? " Loja em criação: atenção com 30 dias sem retorno, crítico com 60, contrato bloqueia com 90."

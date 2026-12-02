@@ -50,7 +50,11 @@ export const novaAcaoSchema = z.strictObject({
   responsavel: z.string().trim().max(80).optional(),
 })
 
-export const statusAcaoSchema = z.strictObject({ status: statusAcao })
+export const statusAcaoSchema = z.strictObject({
+  status: statusAcao,
+  /** Ao reabrir uma aprovação ("Desfazer"), a data original da espera. */
+  aguardandoDesde: dataIso.optional(),
+})
 
 export const checkupSchema = z.strictObject({
   id: idTexto.optional(),
@@ -178,3 +182,19 @@ export const datasetSchema = z.strictObject({
 
 /** Parâmetro de rota `[id]`. */
 export const idRotaSchema = idTexto
+
+/** Dispensa de alerta: a justificativa é obrigatória (vai para o histórico). */
+export const dispensaSchema = z.strictObject({
+  id: idTexto,
+  alertaId: z
+    .string()
+    .max(200)
+    .regex(
+      /^(parada|aprovacao|campanha):[A-Za-z0-9._-]+:[A-Za-z0-9._-]+$/,
+      "Formato esperado: tipo:cliente:frente."
+    ),
+  clientId: idTexto,
+  motivo: textoCurto(1000),
+  data: dataIso,
+  responsavel: z.string().trim().max(80).optional(),
+})

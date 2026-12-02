@@ -8,6 +8,7 @@ import {
   clienteParaLinha,
   configuracaoParaLinha,
   contratoParaLinha,
+  dispensaParaLinha,
   frenteParaLinha,
 } from "./mapeamento"
 
@@ -26,12 +27,14 @@ const CHAVES: Record<Tabela, string[]> = {
   checkups: ["id"],
   atribuicoes: ["oportunidade_id"],
   configuracoes: ["id"],
+  dispensas: ["id"],
 }
 
 const DEFAULTS: Partial<Record<Tabela, Linha>> = {
   clientes: { nicho: "", tipo: "operacao", responsavel: "", ativo: true },
   acoes: { responsavel: "", origem: "seed" },
   atribuicoes: { texto: "" },
+  dispensas: { responsavel: "" },
 }
 
 export type Operacao = "selecionar" | "inserir" | "upsert" | "atualizar" | "remover" | "removerTudo"
@@ -44,6 +47,7 @@ export class BancoMemoria implements Banco {
     acoes: [],
     checkups: [],
     atribuicoes: [],
+    dispensas: [],
     configuracoes: [
       {
         id: 1,
@@ -103,6 +107,10 @@ export class BancoMemoria implements Banco {
       fk("frentes", "id", l.frente_id)
     }
     if (tabela === "checkups") fk("clientes", "id", l.cliente_id)
+    if (tabela === "dispensas") {
+      fk("clientes", "id", l.cliente_id)
+      if (!String(l.motivo ?? "").trim()) throw new ErroBanco("check motivo")
+    }
     if (tabela === "clientes" && !["operacao", "loja_em_criacao"].includes(String(l.tipo))) {
       throw new ErroBanco("check tipo")
     }
@@ -174,7 +182,7 @@ export class BancoMemoria implements Banco {
 
   private bloqueadoPorFilhos(tabela: Tabela, linha: Linha): boolean {
     if (tabela === "clientes") {
-      return ["acoes", "checkups", "cliente_frentes"].some((t) =>
+      return ["acoes", "checkups", "cliente_frentes", "dispensas"].some((t) =>
         this.tabelas[t as Tabela].some((x) => x.cliente_id === linha.id)
       )
     }
@@ -212,6 +220,7 @@ export class BancoMemoria implements Banco {
     this.tabelas.acoes = d.acoes.map(acaoParaLinha)
     this.tabelas.checkups = d.checkups.map(checkupParaLinha)
     this.tabelas.atribuicoes = d.atribuicoes.map(atribuicaoParaLinha)
+    this.tabelas.dispensas = (d.dispensas ?? []).map(dispensaParaLinha)
     this.tabelas.configuracoes = [configuracaoParaLinha(d.configuracao)]
     return this
   }

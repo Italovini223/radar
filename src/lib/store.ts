@@ -10,15 +10,20 @@ import {
   type RadarRepository,
 } from "./data/repository"
 import { aplicarCheckup, novoId, type EntradaCheckup } from "./domain/checkup"
+import { parseISO } from "date-fns"
+
 import { agoraDaConfiguracao, toISODate } from "./domain/rules"
 import {
   CONFIGURACAO_PADRAO,
+  DATA_DEMONSTRACAO,
+  MODO_DEMONSTRACAO,
   type Acao,
   type Atribuicao,
   type Checkup,
   type Client,
   type Configuracao,
   type Contrato,
+  type Dispensa,
   type Frente,
   type Opportunity,
   type RadarSnapshot,
@@ -29,6 +34,7 @@ import {
 
 export interface RadarState extends RadarSnapshot {
   contratos: Contrato[]
+  dispensas: Dispensa[]
   /** Falso até a primeira carga terminar (as telas mostram skeleton). */
   ready: boolean
   erro: string | null
@@ -47,7 +53,23 @@ export interface RadarState extends RadarSnapshot {
     data: string
     status: StatusAcao
   }) => Promise<boolean>
-  atualizarStatusAcao: (id: string, status: StatusAcao) => Promise<boolean>
+  atualizarStatusAcao: (
+    id: string,
+    status: StatusAcao,
+    aguardandoDesde?: string
+  ) => Promise<boolean>
+  /** Atribui um alerta a um setor (registra no histórico; no futuro, cria a tarefa no Kalif). */
+  atribuirAlerta: (alertaId: string, setor: Setor, texto: string) => Promise<boolean>
+  /** Registra uma ação concluída hoje e devolve a ação (para o "Desfazer"). */
+  registrarAcaoFeita: (a: {
+    clientId: string
+    frenteId: string
+    titulo: string
+    responsavel?: string
+  }) => Promise<Acao | null>
+  removerAcao: (id: string) => Promise<boolean>
+  dispensar: (d: Omit<Dispensa, "id" | "data">) => Promise<Dispensa | null>
+  removerDispensa: (id: string) => Promise<boolean>
   salvarCheckup: (input: {
     clientId: string
     entradas: EntradaCheckup[]
@@ -70,6 +92,7 @@ type Dados = Pick<
   | "checkups"
   | "atribuicoes"
   | "contratos"
+  | "dispensas"
   | "configuracao"
 >
 
@@ -80,6 +103,7 @@ const vazio: Dados = {
   checkups: [],
   atribuicoes: [],
   contratos: [],
+  dispensas: [],
   configuracao: CONFIGURACAO_PADRAO,
 }
 
@@ -124,8 +148,11 @@ export function criarRadarStore(repo: RadarRepository) {
   let carregando: Promise<void> | null = null
 
   return create<RadarState>()((set, get) => {
+    // Modo demonstração: a data é sempre a de referência fixa (13/11/2026).
     const agoraDe = (c: Configuracao) =>
-      agoraDaConfiguracao(c, new Date()).getTime()
+      MODO_DEMONSTRACAO
+        ? parseISO(DATA_DEMONSTRACAO).getTime()
+        : agoraDaConfiguracao(c, new Date()).getTime()
 
     /**
      * `otimista` aplica já; `reverter` desfaz só esta mudança (sem apagar
@@ -171,6 +198,7 @@ export function criarRadarStore(repo: RadarRepository) {
             set({
               ...snap,
               contratos: snap.contratos ?? [],
+              dispensas: snap.dispensas ?? [],
               ready: true,
               erro: null,
               vazio: vazioNoBanco,
@@ -197,6 +225,7 @@ export function criarRadarStore(repo: RadarRepository) {
           set({
             ...snap,
             contratos: snap.contratos ?? [],
+            dispensas: snap.dispensas ?? [],
             ready: true,
             erro: null,
             vazio: false,
@@ -228,7 +257,7 @@ export function criarRadarStore(repo: RadarRepository) {
         })
       },
 
-      atualizarStatusAcao: async (id, status) => {
+      atualizarStatusAcao: async (id, status, aguardandoDesdeOriginal) => {
         const antes = get().acoes.find((a) => a.id === id)
         if (!antes) return false
         return mutar({
@@ -241,8 +270,10 @@ export function criarRadarStore(repo: RadarRepository) {
                       status,
                       aguardandoDesde:
                         status === "aguardando_aprovacao"
-                          ? (a.aguardandoDesde ?? a.data)
+                          ? (aguardandoDesdeOriginal ?? a.aguardandoDesde ?? a.data)
                           : undefined,
+                      concluidaEm:
+                        status === "concluida" ? (a.concluidaEm ?? a.data) : undefined,
                     }
                   : a
               ),
@@ -255,12 +286,76 @@ export function criarRadarStore(repo: RadarRepository) {
                       ...a,
                       status: antes.status,
                       aguardandoDesde: antes.aguardandoDesde,
+                      concluidaEm: antes.concluidaEm,
                     }
                   : a
               ),
             })),
-          chamar: () => repo.atualizarStatusAcao(id, status),
+          chamar: () => repo.atualizarStatusAcao(id, status, aguardandoDesdeOriginal),
           falha: "Não foi possível atualizar a ação.",
+        })
+      },
+
+      registrarAcaoFeita: async (a) => {
+        const hoje = toISODate(new Date(get().agora))
+        const nova: Acao = {
+          id: novoId("acao"),
+          clientId: a.clientId,
+          frenteId: a.frenteId,
+          titulo: a.titulo,
+          data: hoje,
+          status: "concluida",
+          concluidaEm: hoje,
+          origem: "manual",
+          responsavel: a.responsavel,
+        }
+        const ok = await mutar({
+          otimista: () => set((s) => ({ acoes: [...s.acoes, nova] })),
+          reverter: () =>
+            set((s) => ({ acoes: s.acoes.filter((x) => x.id !== nova.id) })),
+          chamar: () => repo.registrarAcao(nova),
+          falha: "Não foi possível registrar a ação.",
+        })
+        return ok ? nova : null
+      },
+
+      removerAcao: async (id) => {
+        const antes = get().acoes.find((a) => a.id === id)
+        if (!antes) return false
+        return mutar({
+          otimista: () =>
+            set((s) => ({ acoes: s.acoes.filter((x) => x.id !== id) })),
+          reverter: () => set((s) => ({ acoes: [...s.acoes, antes] })),
+          chamar: () => repo.removerAcao(id),
+          falha: "Não foi possível desfazer.",
+        })
+      },
+
+      dispensar: async (d) => {
+        const nova: Dispensa = {
+          ...d,
+          id: novoId("dispensa"),
+          data: toISODate(new Date(get().agora)),
+        }
+        const ok = await mutar({
+          otimista: () => set((s) => ({ dispensas: [...s.dispensas, nova] })),
+          reverter: () =>
+            set((s) => ({ dispensas: s.dispensas.filter((x) => x.id !== nova.id) })),
+          chamar: () => repo.dispensar(nova),
+          falha: "Não foi possível dispensar o alerta.",
+        })
+        return ok ? nova : null
+      },
+
+      removerDispensa: async (id) => {
+        const antes = get().dispensas.find((d) => d.id === id)
+        if (!antes) return false
+        return mutar({
+          otimista: () =>
+            set((s) => ({ dispensas: s.dispensas.filter((x) => x.id !== id) })),
+          reverter: () => set((s) => ({ dispensas: [...s.dispensas, antes] })),
+          chamar: () => repo.removerDispensa(id),
+          falha: "Não foi possível desfazer a dispensa.",
         })
       },
 
@@ -331,6 +426,9 @@ export function criarRadarStore(repo: RadarRepository) {
           falha: "Não foi possível salvar o prazo.",
         })
       },
+
+      atribuirAlerta: (alertaId, setor, texto) =>
+        get().atribuir({ id: alertaId } as Opportunity, setor, texto),
 
       atribuir: async (o, setor, texto) => {
         const antes = get().atribuicoes.find((x) => x.oportunidadeId === o.id)

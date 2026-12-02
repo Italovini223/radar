@@ -75,17 +75,17 @@ describe("dataset padrão (planilha): resetar / importar", () => {
     const alertas = (id: string) =>
       alertasDoCliente(id, snap.clients, snap.frentes, snap.acoes, hoje, ctx)
     const total = snap.clients.flatMap((c) => alertas(c.id))
-    expect(total).toHaveLength(10) // Aurora 4, Ninho 2, Patas 1, Vitta 1, Bella 1, Raiz 1
-    expect(alertas("aurora-moda")).toHaveLength(4)
-    expect(alertas("ninho-casa-decor")).toHaveLength(2)
-    for (const id of ["techmania", "doce-lar", "mundo-kids", "lumi-acessorios"]) {
+    expect(total).toHaveLength(6) // Aurora 2, Ninho 1, Vitta 1, Bella 1, Raiz 1
+    expect(alertas("aurora-moda")).toHaveLength(2)
+    expect(alertas("ninho-casa-decor")).toHaveLength(1)
+    for (const id of ["patas-pet-store", "techmania", "doce-lar", "mundo-kids", "lumi-acessorios"]) {
       expect(alertas(id), id).toEqual([])
     }
     const raiz = alertas("raiz-organicos")[0]
     expect(raiz).toMatchObject({ diasParado: 66, diasParaBloqueio: 24, estado: "critica" })
     expect(
-      proximaOportunidade("aurora-moda", snap.clients, snap.frentes, snap.acoes, hoje, ctx)?.estado
-    ).toBe("critica")
+      proximaOportunidade("aurora-moda", snap.clients, snap.frentes, snap.acoes, hoje, ctx)?.frenteId
+    ).toBe("cro")
   })
 
   it("responsável de cliente vazio na planilha volta vazio do banco (nada inventado)", async () => {

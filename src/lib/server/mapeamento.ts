@@ -7,6 +7,7 @@ import {
   type Client,
   type Configuracao,
   type Contrato,
+  type Dispensa,
   type Frente,
   type OrigemAcao,
   type ResultadoAds,
@@ -178,5 +179,27 @@ export function configuracaoParaLinha(c: Configuracao): Linha {
     bloqueio_contratual_dias: c.bloqueioContratualDias,
     data_referencia: c.dataReferencia,
     usar_hoje_real: c.usarHojeReal,
+  }
+}
+
+export function dispensaDeLinha(l: Linha): Dispensa {
+  return {
+    id: texto(l.id),
+    alertaId: texto(l.alerta_id),
+    clientId: texto(l.cliente_id),
+    motivo: texto(l.motivo),
+    data: data(l.data),
+    responsavel: textoOuUndefined(l.responsavel),
+  }
+}
+
+export function dispensaParaLinha(d: Dispensa): Linha {
+  return {
+    id: d.id,
+    alerta_id: d.alertaId,
+    cliente_id: d.clientId,
+    motivo: d.motivo,
+    data: d.data,
+    responsavel: d.responsavel ?? "",
   }
 }

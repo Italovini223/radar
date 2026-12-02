@@ -163,9 +163,10 @@ describe("frentes informativas sem histórico (CRO)", () => {
     const r = alertasPorFrente(grade, s.frentes)
     expect(r).toHaveLength(6)
     expect(Object.fromEntries(r.map((x) => [x.frente.id, x.total]))).toEqual({
-      "google-ads": 2,
+      // Prazos da versão final: só Vitta (site), Raiz (loja) e o CRO de Aurora e Ninho.
+      "google-ads": 0,
       "meta-ads": 0,
-      crm: 2,
+      crm: 0,
       "comunicacao-site": 1,
       desenvolvimento: 1,
       cro: 2,

@@ -11,6 +11,8 @@ export type Tabela =
   | "checkups"
   | "atribuicoes"
   | "configuracoes"
+  /** Tabela nova (versão final): alertas dispensados com justificativa. */
+  | "dispensas"
 
 export type Linha = Record<string, unknown>
 

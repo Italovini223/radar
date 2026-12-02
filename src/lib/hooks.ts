@@ -29,6 +29,7 @@ export function useRadar() {
   const checkups = useRadarStore((s) => s.checkups)
   const atribuicoes = useRadarStore((s) => s.atribuicoes)
   const contratos = useRadarStore((s) => s.contratos)
+  const dispensas = useRadarStore((s) => s.dispensas)
   const configuracao = useRadarStore((s) => s.configuracao)
 
   const hoje = useMemo(() => new Date(agora || 0), [agora])
@@ -62,6 +63,7 @@ export function useRadar() {
     checkups,
     atribuicoes,
     contratos,
+    dispensas,
     configuracao,
     ...derivado,
   }

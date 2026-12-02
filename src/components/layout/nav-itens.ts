@@ -1,34 +1,39 @@
-import {
-  Check,
-  LayoutGrid,
-  Radar,
-  Settings,
-  User,
-  type LucideIcon,
-} from "lucide-react"
+import type { AreaVisao } from "@/lib/domain/areas"
+import { temMarketing } from "@/lib/domain/areas"
 
 export interface NavItem {
   href: string
   label: string
-  /** Ícone da dock (o Radar usa a própria marca no lugar). */
-  icone: LucideIcon
   /** Dica (tooltip) que diz o que a tela mostra. */
   dica: string
 }
 
-/** Telas principais, na ordem da dock. Configurações fica no cabeçalho. */
+/**
+ * Telas principais, na ordem da dock (com o nome escrito em cada botão).
+ * A aba Clientes saiu: a ficha abre pela Grade, pelo nome no alerta ou pela
+ * aba Campanhas. Configurações fica no cabeçalho.
+ */
 export const NAV_PRINCIPAL: NavItem[] = [
-  { href: "/radar", label: "Radar", icone: Radar, dica: "Radar: os alertas do dia, do mais urgente para o menos" },
-  { href: "/grade", label: "Grade", icone: LayoutGrid, dica: "Grade: dias desde a última ação em cada cliente × frente" },
-  { href: "/clientes", label: "Clientes", icone: User, dica: "Clientes: a carteira e a ficha de cada cliente" },
-  { href: "/checkup", label: "Check-up", icone: Check, dica: "Check-up: revisar e atualizar as datas de um cliente" },
+  { href: "/radar", label: "Radar", dica: "Radar: o que fazer hoje, do mais urgente para o menos" },
+  { href: "/grade", label: "Grade", dica: "Grade: a carteira frente por frente, para a RMR" },
+  { href: "/campanhas", label: "Campanhas", dica: "Campanhas: revisões de antes, durante e depois de cada data" },
+  { href: "/checkup", label: "Check-up", dica: "Check-up: registrar a última ação de cada frente" },
 ]
+
+/** Liga a aba Campanhas (bloco P3). */
+const CAMPANHAS_PRONTAS = false
+
+/** A aba Campanhas só aparece para quem é do Marketing (e para a Gestão). */
+export function navDaArea(area: AreaVisao): NavItem[] {
+  return NAV_PRINCIPAL.filter(
+    (i) => i.href !== "/campanhas" || (CAMPANHAS_PRONTAS && temMarketing(area))
+  )
+}
 
 export const NAV_CONFIG: NavItem = {
   href: "/configuracoes",
   label: "Configurações",
-  icone: Settings,
-  dica: "Configurações: data de referência, prazos e limites",
+  dica: "Configurações: prazos e limites",
 }
 
 export function estaAtivo(pathname: string, href: string) {

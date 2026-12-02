@@ -396,3 +396,26 @@
     animation-duration: 1ms !important;
   }
 }
+
+/* Avisos (sonner): pílula escura acima da dock, com "Desfazer" em amarelo. */
+[data-sonner-toaster] [data-sonner-toast].cn-toast {
+  background: var(--ink);
+  color: var(--on-ink);
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 12px 10px 18px;
+  width: auto;
+  max-width: min(92vw, 420px);
+  gap: 12px;
+  box-shadow: var(--shadow-pop);
+}
+[data-sonner-toaster] [data-sonner-toast].cn-toast [data-description] {
+  color: color-mix(in srgb, var(--on-ink) 75%, transparent);
+}
+[data-sonner-toaster] [data-sonner-toast].cn-toast [data-button] {
+  background: transparent;
+  color: var(--brand);
+  font-weight: 600;
+  height: 32px;
+  padding: 0 6px;
+}

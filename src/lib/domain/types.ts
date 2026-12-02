@@ -77,6 +77,28 @@ export const CONFIGURACAO_PADRAO: Configuracao = {
   usarHojeReal: false,
 }
 
+/**
+ * Modo demonstração: os dados fictícios foram montados para 13/11/2026, então
+ * TODAS as telas calculam os dias a partir desta data, ignorando a data real e
+ * a data gravada na configuração. Para voltar a usar a configuração (data de
+ * referência editável ou "hoje real"), troque `MODO_DEMONSTRACAO` para false.
+ */
+export const MODO_DEMONSTRACAO = true
+export const DATA_DEMONSTRACAO = "2026-11-13"
+
+/** Alerta dispensado com justificativa (vai para o histórico do cliente). */
+export interface Dispensa {
+  id: string
+  /** Id do alerta dispensado, ex.: `parada:aurora-moda:google-ads`. */
+  alertaId: string
+  clientId: string
+  motivo: string
+  /** ISO `yyyy-MM-dd`. */
+  data: string
+  /** Quem dispensou (nome da pessoa do "Ver como"). */
+  responsavel?: string
+}
+
 export type StatusAcao = "concluida" | "em_andamento" | "aguardando_aprovacao"
 
 export type OrigemAcao = "seed" | "manual" | "checkup" | "planilha"
@@ -192,4 +214,9 @@ export interface RadarSnapshot {
    */
   contratos?: Contrato[]
   configuracao: Configuracao
+  /**
+   * Alertas dispensados. Opcional: tabela nova (`dispensas`); se ainda não
+   * existir no banco, chega vazio.
+   */
+  dispensas?: Dispensa[]
 }

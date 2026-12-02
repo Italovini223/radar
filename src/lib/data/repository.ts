@@ -3,6 +3,7 @@ import type {
   Acao,
   Atribuicao,
   Configuracao,
+  Dispensa,
   RadarSnapshot,
   ResultadoAds,
   StatusAcao,
@@ -16,7 +17,10 @@ import type {
 export interface RadarRepository {
   carregar(): Promise<RadarSnapshot>
   registrarAcao(acao: Acao): Promise<void>
-  atualizarStatusAcao(id: string, status: StatusAcao): Promise<void>
+  atualizarStatusAcao(id: string, status: StatusAcao, aguardandoDesde?: string): Promise<void>
+  removerAcao(id: string): Promise<void>
+  dispensar(d: Dispensa): Promise<void>
+  removerDispensa(id: string): Promise<void>
   salvarCheckup(input: {
     id: string
     clientId: string

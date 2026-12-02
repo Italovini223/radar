@@ -13,6 +13,9 @@ export type Tabela =
   | "configuracoes"
   /** Tabela nova (versão final): alertas dispensados com justificativa. */
   | "dispensas"
+  /** Tabelas novas (versão final): campanhas e suas revisões. */
+  | "campanhas"
+  | "revisoes_campanha"
 
 export type Linha = Record<string, unknown>
 

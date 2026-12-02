@@ -7,6 +7,7 @@ import {
   type RadarSnapshot,
   type StatusAcao,
 } from "../domain/types"
+import { campanhasDeExemplo } from "../domain/campanhas"
 
 /**
  * DATASET DA PLANILHA "Weethub Radar — Dados fictícios para a demonstração"
@@ -334,7 +335,10 @@ export function contratosPlanilha(): Contrato[] {
 }
 
 export function montarPlanilha(): RadarSnapshot {
+  const { campanhas, revisoes } = campanhasDeExemplo()
   return {
+    campanhas,
+    revisoes,
     clients: CLIENTES_PLANILHA.map((c) => ({ ...c })),
     frentes: FRENTES_PLANILHA.map((f) => ({ ...f })),
     contratos: contratosPlanilha(),

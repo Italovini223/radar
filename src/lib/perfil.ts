@@ -17,6 +17,8 @@ import {
   type AreaVisao,
   type PerfilEquipe,
 } from "./domain/areas"
+import { alertasDeCampanha } from "./domain/campanhas"
+import { temMarketing } from "./domain/areas"
 import { contextoDoSnapshot } from "./domain/rules"
 import { useRadar } from "./hooks"
 
@@ -76,10 +78,10 @@ export function useVisao(): Visao {
  * Alertas da área atual (todos) e os da pessoa ("Só o que é meu"), já
  * ordenados por urgência, mais o número do selo da dock.
  */
-export function useAlertas(extras?: readonly AlertaRadar[]) {
+export function useAlertas() {
   const r = useRadar()
   const visao = useVisao()
-  const { ready, clients, frentes, acoes, dispensas, contratos, configuracao, hoje } = r
+  const { ready, clients, frentes, acoes, dispensas, contratos, configuracao, hoje, campanhas, revisoes } = r
   return useMemo(() => {
     if (!ready) {
       return { todos: [] as AlertaRadar[], meus: [] as AlertaRadar[], urgentes: 0, ...visao }
@@ -92,9 +94,10 @@ export function useAlertas(extras?: readonly AlertaRadar[]) {
       hoje,
       ctx: contextoDoSnapshot({ contratos, configuracao }),
       area: visao.area,
-      extras,
+      // Revisões de campanha vencidas ou do dia: só Marketing (e Todas).
+      extras: temMarketing(visao.area) ? alertasDeCampanha(campanhas, revisoes, hoje) : [],
     })
     const meus = todos.filter((a) => ehDoPerfil(a, visao.perfil))
     return { todos, meus, urgentes: contarUrgentes(meus), ...visao }
-  }, [ready, clients, frentes, acoes, dispensas, contratos, configuracao, hoje, visao, extras])
+  }, [ready, clients, frentes, acoes, dispensas, contratos, configuracao, hoje, visao, campanhas, revisoes])
 }

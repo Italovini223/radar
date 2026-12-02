@@ -4,6 +4,7 @@ Radar de clientes esquecidos do Campeonato Weethub de Soluções: mostra, por **
 
 - Alerta por **regra fixa** (prazo por frente x dias desde a última ação concluída). Não há IA decidindo nada.
 - A IA aparece só como **gerador simulado de rascunho** de proposta, que uma pessoa revisa (`src/lib/ai/proposal.ts`).
+- **Versão final** (ajustes de design e usabilidade): data fixa em 13/11/2026, prazos novos, visão por área com "Ver como", Radar "Para agir hoje", Grade para a RMR, ficha do cliente no lugar da aba Clientes e a aba Campanhas. Detalhes em [Versão final](#versão-final).
 - Escopo da v1 e o que fica de fora: [`docs/escopo-v1.md`](docs/escopo-v1.md). Modelo de dados, tabelas e API: [`docs/modelo-de-dados.md`](docs/modelo-de-dados.md). Teste documentado: [`docs/testes/TESTE-001-gabarito.md`](docs/testes/TESTE-001-gabarito.md). Contribuições: [`docs/contribuicoes-sprint-2.md`](docs/contribuicoes-sprint-2.md). Produto e visual: [`PRODUCT.md`](PRODUCT.md) e [`DESIGN.md`](DESIGN.md).
 
 ## Como rodar
@@ -51,12 +52,29 @@ O estado vive no processo do servidor: recarregar a página mantém os dados; re
 
 | Rota | Tela |
 |---|---|
-| `/radar` | Painel "Saúde da carteira" ("N de M clientes precisam de ação", barra de clientes Crítico/Atenção/Ok + 4 indicadores de frentes que filtram), gráfico "Alertas por frente", abas, busca, filtro por setor e "Agrupar por cliente" (filtros na URL), aviso "mais N alertas" no cartão, "Recalcular alertas", críticas em cartão cheio, demais em linha, "Ver proposta" e "Registrar ação" direto no cartão, confirmação "alerta resolvido + próxima oportunidade" |
-| `/grade` | Grade cliente x frente com estado em cada célula, coluna Cliente fixa, "—" nas frentes não contratadas e legenda de leitura |
-| `/clientes` | Lista de clientes com a situação (Crítico / Atenção / Ok) |
-| `/clientes/[id]` | Ficha: situação, frentes contratadas, bloco de loja em criação (bloqueio contratual), linha do tempo com responsável, registrar ação |
-| `/checkup` | Check-up manual (~5 min por cliente) |
-| `/configuracoes` | Data de referência, "hoje real", limites (aprovação, bloqueio contratual), prazos e "vira crítico após" por frente, reset da demonstração |
+| `/radar` | "Para agir hoje": 4 contadores que filtram (Críticas, Atrasadas, Perto do prazo, Aguardando aprovação), "Só o que é meu" x "Todos os setores", os 5 alertas mais urgentes + "Ver todos", faixa de campanhas, "Ver proposta" (rascunho, atribuir, registrar com Desfazer), "Dispensar" com motivo e "Cobrar cliente" |
+| `/grade` | Grade "para a RMR": desde a última RMR (resolvidos x abertos), alertas por frente com leitura da semana, matriz cliente x frente colorida (abre a ficha) e "Pauta da RMR" |
+| `/campanhas` | Campanhas de datas comemorativas (só Marketing): revisões geradas pela importância, círculo para marcar, "Nova campanha" |
+| `/clientes` | Redireciona para `/grade` (a aba Clientes saiu) |
+| `/clientes/[id]` | Ficha: status na área, frentes com barra até o prazo e "Registrar ação hoje", alertas abertos, campanhas, histórico e "Preparar pauta da reunião" |
+| `/checkup` | Check-up manual, filtrado pela área |
+| `/configuracoes` | Limites (aprovação, bloqueio contratual) e prazos por frente; a data fica fixa no modo demonstração |
+
+## Versão final
+
+Ajustes de design e usabilidade definidos pelo planejamento (protótipo clicável como referência). Mantém o visual atual (fundo areia, painéis claros, Geist, dock flutuante).
+
+- **Data fixa:** `MODO_DEMONSTRACAO` e `DATA_DEMONSTRACAO` (`src/lib/domain/types.ts`) fazem todas as telas calcularem em 13/11/2026, com o selo no topo. Para voltar a usar a configuração, troque `MODO_DEMONSTRACAO` para `false`.
+- **Prazos:** Google Ads 90, Meta Ads 15, CRM 180, Comunicação do site 14, CRO 365 dias. Crítica = mais de 2x o prazo; atrasada = acima do prazo; perto do prazo = a partir de 80%. Loja em criação: atenção com 30 dias sem retorno, crítica com 60, contrato bloqueia com 90. Aprovação: alerta acima de 5 dias. Campanhas de WhatsApp e promoções não contam no prazo de CRM.
+- **Áreas e perfis:** cada frente pertence a uma área (Marketing, Desenvolvimento, Marketplace) em `src/lib/domain/areas.ts`, com responsável, setor e quem consultar. O seletor "Ver como" (no topo, salvo no navegador) simula o perfil que virá do Kalif; só a Gestão escolhe a área. Marketplace é área prevista (sem clientes nem alertas).
+- **Fila do Radar:** `src/lib/domain/alertas.ts` (crítica, atrasada, aprovação, perto do prazo; dentro do nível, a mais estourada primeiro).
+- **Restaurar dados:** botão no topo (`POST /api/radar/resetar`), que agora também limpa dispensas e recria as campanhas de exemplo.
+
+### Migrações (só adicionam tabelas)
+
+Rodar no SQL Editor do Supabase **antes** de mesclar: [`docs/migracoes/001-dispensas.sql`](docs/migracoes/001-dispensas.sql) e [`docs/migracoes/002-campanhas.sql`](docs/migracoes/002-campanhas.sql). Nenhuma tabela ou coluna existente é alterada. Sem elas o app continua abrindo: a leitura volta vazia e só "Dispensar" e "Nova campanha" falham com aviso.
+
+Rotas novas: `POST /api/radar/dispensas`, `DELETE /api/radar/dispensas/[id]`, `DELETE /api/radar/acoes/[id]` (desfazer), `POST /api/radar/campanhas`, `DELETE /api/radar/campanhas/[id]`, `PATCH /api/radar/revisoes/[id]`.
 
 ## Stack
 
@@ -96,16 +114,16 @@ PRODUCT.md  DESIGN.md        contexto de produto e tokens visuais
 
 A demonstração é a **planilha real** do time, 100% fictícia (`src/lib/data/planilha-dataset.ts`: 10 clientes, 6 frentes e 166 tarefas, importadas do .xlsx; as frentes contratadas vêm das tarefas, mais o CRO de todo cliente de operação), com "hoje" = **13/11/2026** (data de referência da configuração). A planilha só traz responsável por tarefa: o responsável por cliente fica vazio e não é exibido. O motor segue as regras da planilha:
 
-- **Atrasada**: dias sem ação > prazo da frente. **Crítica**: dias >= "vira crítico após" (coluna própria). **Perto do prazo** (>= 75% do prazo; identificador interno `atencao`): só aviso, não gera alerta. "Atenção" é só a situação do cliente.
+- **Atrasada**: dias sem ação > prazo da frente. **Crítica**: dias > "vira crítico após" (coluna própria, 2x o prazo). **Perto do prazo** (>= 80% do prazo; identificador interno `atencao`): aparece na fila do Radar, mas não conta como alerta da situação do cliente. "Atenção" é só a situação do cliente.
 - **Aprovação travada**: ação aguardando aprovação há **mais de 5 dias** (configurável).
 - **Frente contratada**: o par cliente x frente só existe se contratado.
 - **Loja em criação** (frente Desenvolvimento): o relógio é "dias sem retorno do cliente" (30 / 60), com bloqueio contratual em 90 dias (mostra quantos faltam).
 - **Alerta** = par atrasado ou crítico + par com aprovação travada (os mesmos itens das oportunidades). **Situação do cliente**: Crítico (alguma frente crítica **ou 2+ alertas**), Atenção (1 alerta), Ok (0 alertas; avisos de "perto do prazo" e "sem histórico" não contam).
 - **CRO sem histórico**: o CRO é revisado a cada 6 meses e é contratado por todo cliente de operação; quem não tem nenhuma ação de CRO aparece como **"sem histórico"** (informativo, em dia, sem alerta, fora de "Problemas"), não como "nunca teve ação". Constante `FRENTES_SEM_HISTORICO_INFORMATIVO` em `rules.ts` (dívida: virar coluna no banco).
 
-Situações esperadas em 13/11/2026: Aurora Moda, Ninho Casa & Decor e Raiz Orgânicos = Crítico; Patas Pet Store, Vitta Suplementos e Bella Pele Cosméticos = Atenção; TechMania, Doce Lar Utilidades, Mundo Kids Brinquedos e Lumi Acessórios = Ok. Com a planilha real, o Radar lista **10 oportunidades** (Aurora Moda 4, Ninho 2, Patas 1, Vitta 1, Bella 1, Raiz 1; o CRO de Patas, Vitta e Bella é "sem histórico", sem alerta). Os testes automáticos estão em `test/gabarito/planilha.test.ts` (dataset real), `test/gabarito/planilha-servidor.test.ts` (o que o servidor grava) e `test/gabarito/gabarito.test.ts` (fixture sintética de 8 frentes); o roteiro manual em `docs/testes/TESTE-001-gabarito.md`.
+Situações esperadas em 13/11/2026 com os prazos da versão final: Aurora Moda e Raiz Orgânicos = Crítico; Ninho Casa & Decor, Vitta Suplementos e Bella Pele Cosméticos = Atenção; Patas, TechMania, Doce Lar, Mundo Kids e Lumi = Ok. São **6 alertas** (Aurora 2, Ninho 1, Vitta 1, Bella 1, Raiz 1; o CRO de Patas, Vitta e Bella é "sem histórico", sem alerta), mais o CRM do Ninho perto do prazo. No Radar do Marketing: 0 críticas, 1 atrasada (Vitta), 2 aguardando aprovação e 1 perto do prazo; no Desenvolvimento: 1 crítica (Raiz, bloqueio em 24 dias) e 2 atrasadas (CRO de Aurora e Ninho). Os testes automáticos estão em `test/gabarito/planilha.test.ts` (dataset real), `test/gabarito/planilha-servidor.test.ts` (o que o servidor grava) e `test/gabarito/gabarito.test.ts` (fixture sintética de 8 frentes); o roteiro manual em `docs/testes/TESTE-001-gabarito.md`.
 
-**Tarefa principal:** registrar uma ação para um cliente (ficha, cartão do Radar ou check-up) e ver o Radar atualizar os alertas e sugerir a próxima oportunidade. Ex.: Aurora Moda > Google Ads > "Otimização de Google Ads feita hoje": o alerta some e a próxima sugerida é CRO / Melhorias do site (crítica, ~19 meses).
+**Tarefa principal:** registrar uma ação para um cliente (ficha, cartão do Radar ou check-up) e ver o Radar atualizar os alertas e sugerir a próxima oportunidade. Ex.: Vitta Suplementos > Comunicação do site > "Ver proposta" > "Registrar ação feita": o alerta sai da fila, entra no histórico e em "Resolvidos desde a última RMR", com "Desfazer".
 
 ## Desvios do plano (Sprint 1, histórico)
 

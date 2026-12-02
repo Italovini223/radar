@@ -198,3 +198,30 @@ export const dispensaSchema = z.strictObject({
   data: dataIso,
   responsavel: z.string().trim().max(80).optional(),
 })
+
+/** Nova campanha + revisões geradas no navegador a partir da importância. */
+export const novaCampanhaSchema = z.strictObject({
+  campanha: z.strictObject({
+    id: idTexto,
+    clientId: idTexto,
+    nome: textoCurto(80),
+    importancia: z.enum(["Alta", "Média", "Baixa"]),
+    inicio: dataIso,
+    fim: dataIso,
+  }),
+  revisoes: z
+    .array(
+      z.strictObject({
+        id: idTexto,
+        campanhaId: idTexto,
+        ordem: z.number().int().min(1).max(50),
+        data: dataIso,
+        titulo: textoCurto(200),
+        setor: z.enum(["Planejamento", "Tráfego", "CRM"]),
+        feita: z.boolean(),
+      })
+    )
+    .max(20),
+})
+
+export const revisaoFeitaSchema = z.strictObject({ feita: z.boolean() })

@@ -21,7 +21,7 @@ export const NAV_PRINCIPAL: NavItem[] = [
 ]
 
 /** Liga a aba Campanhas (bloco P3). */
-const CAMPANHAS_PRONTAS = false
+const CAMPANHAS_PRONTAS = true
 
 /** A aba Campanhas só aparece para quem é do Marketing (e para a Gestão). */
 export function navDaArea(area: AreaVisao): NavItem[] {

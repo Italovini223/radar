@@ -29,6 +29,9 @@ function repoFalso(sobrescrever: Partial<RadarRepository> = {}) {
     removerAcao: vi.fn(async () => {}),
     dispensar: vi.fn(async () => {}),
     removerDispensa: vi.fn(async () => {}),
+    criarCampanha: vi.fn(async () => {}),
+    removerCampanha: vi.fn(async () => {}),
+    marcarRevisao: vi.fn(async () => {}),
     salvarCheckup: vi.fn(async (i) => ({
       alteradas: [],
       acoes: [],

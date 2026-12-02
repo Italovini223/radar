@@ -19,6 +19,8 @@ import {
   MODO_DEMONSTRACAO,
   type Acao,
   type Atribuicao,
+  type Campanha,
+  type RevisaoCampanha,
   type Checkup,
   type Client,
   type Configuracao,
@@ -35,6 +37,8 @@ import {
 export interface RadarState extends RadarSnapshot {
   contratos: Contrato[]
   dispensas: Dispensa[]
+  campanhas: Campanha[]
+  revisoes: RevisaoCampanha[]
   /** Falso até a primeira carga terminar (as telas mostram skeleton). */
   ready: boolean
   erro: string | null
@@ -70,6 +74,9 @@ export interface RadarState extends RadarSnapshot {
   removerAcao: (id: string) => Promise<boolean>
   dispensar: (d: Omit<Dispensa, "id" | "data">) => Promise<Dispensa | null>
   removerDispensa: (id: string) => Promise<boolean>
+  criarCampanha: (c: Campanha, revisoes: RevisaoCampanha[]) => Promise<boolean>
+  removerCampanha: (id: string) => Promise<boolean>
+  marcarRevisao: (id: string, feita: boolean) => Promise<boolean>
   salvarCheckup: (input: {
     clientId: string
     entradas: EntradaCheckup[]
@@ -93,6 +100,8 @@ type Dados = Pick<
   | "atribuicoes"
   | "contratos"
   | "dispensas"
+  | "campanhas"
+  | "revisoes"
   | "configuracao"
 >
 
@@ -104,6 +113,8 @@ const vazio: Dados = {
   atribuicoes: [],
   contratos: [],
   dispensas: [],
+  campanhas: [],
+  revisoes: [],
   configuracao: CONFIGURACAO_PADRAO,
 }
 
@@ -199,6 +210,8 @@ export function criarRadarStore(repo: RadarRepository) {
               ...snap,
               contratos: snap.contratos ?? [],
               dispensas: snap.dispensas ?? [],
+              campanhas: snap.campanhas ?? [],
+              revisoes: snap.revisoes ?? [],
               ready: true,
               erro: null,
               vazio: vazioNoBanco,
@@ -226,6 +239,8 @@ export function criarRadarStore(repo: RadarRepository) {
             ...snap,
             contratos: snap.contratos ?? [],
             dispensas: snap.dispensas ?? [],
+            campanhas: snap.campanhas ?? [],
+            revisoes: snap.revisoes ?? [],
             ready: true,
             erro: null,
             vazio: false,
@@ -356,6 +371,47 @@ export function criarRadarStore(repo: RadarRepository) {
           reverter: () => set((s) => ({ dispensas: [...s.dispensas, antes] })),
           chamar: () => repo.removerDispensa(id),
           falha: "Não foi possível desfazer a dispensa.",
+        })
+      },
+
+      criarCampanha: (c, revs) =>
+        mutar({
+          otimista: () =>
+            set((s) => ({ campanhas: [...s.campanhas, c], revisoes: [...s.revisoes, ...revs] })),
+          reverter: () =>
+            set((s) => ({
+              campanhas: s.campanhas.filter((x) => x.id !== c.id),
+              revisoes: s.revisoes.filter((x) => x.campanhaId !== c.id),
+            })),
+          chamar: () => repo.criarCampanha(c, revs),
+          falha: "Não foi possível criar a campanha.",
+        }),
+
+      removerCampanha: async (id) => {
+        const c = get().campanhas.find((x) => x.id === id)
+        if (!c) return false
+        const revs = get().revisoes.filter((x) => x.campanhaId === id)
+        return mutar({
+          otimista: () =>
+            set((s) => ({
+              campanhas: s.campanhas.filter((x) => x.id !== id),
+              revisoes: s.revisoes.filter((x) => x.campanhaId !== id),
+            })),
+          reverter: () =>
+            set((s) => ({ campanhas: [...s.campanhas, c], revisoes: [...s.revisoes, ...revs] })),
+          chamar: () => repo.removerCampanha(id),
+          falha: "Não foi possível desfazer a campanha.",
+        })
+      },
+
+      marcarRevisao: (id, feita) => {
+        const trocar = (v: boolean) =>
+          set((s) => ({ revisoes: s.revisoes.map((r) => (r.id === id ? { ...r, feita: v } : r)) }))
+        return mutar({
+          otimista: () => trocar(feita),
+          reverter: () => trocar(!feita),
+          chamar: () => repo.marcarRevisao(id, feita),
+          falha: "Não foi possível salvar a revisão.",
         })
       },
 

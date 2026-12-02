@@ -4,7 +4,7 @@ import { Suspense, use, useMemo, useState } from "react"
 import Link from "next/link"
 
 import { RotuloCategoria } from "@/components/radar/alerta-item"
-import { registrarAcaoHoje } from "@/components/radar/acoes-alerta"
+import { concluirRevisao, registrarAcaoHoje } from "@/components/radar/acoes-alerta"
 import { AreaPrevista } from "@/components/radar/area-prevista"
 import {
   DialogoAlerta,
@@ -22,7 +22,8 @@ import {
   type AlertaRadar,
   type StatusNaArea,
 } from "@/lib/domain/alertas"
-import { ROTULO_AREA, frenteNaArea, infoFrente } from "@/lib/domain/areas"
+import { ROTULO_AREA, frenteNaArea, infoFrente, temMarketing } from "@/lib/domain/areas"
+import { diasAte, revisoesDa, temCampanhaNoAr } from "@/lib/domain/campanhas"
 import { formatarDias } from "@/lib/domain/opportunities"
 import { pessoaDe } from "@/lib/domain/pessoas"
 import type { Frente, StatusFrente } from "@/lib/domain/types"
@@ -84,7 +85,7 @@ interface ItemHistorico {
  * histórico (ações, atribuições e dispensas com justificativa).
  */
 function Conteudo({ id }: { id: string }) {
-  const { clients, frentes, grade, acoes, atribuicoes, dispensas } = useRadar()
+  const { clients, frentes, grade, acoes, atribuicoes, dispensas, campanhas, revisoes, hoje } = useRadar()
   const { todos } = useAlertas()
   const { area, perfil } = useVisao()
   const [aberto, setAberto] = useState<{ alerta: AlertaRadar; modo: ModoDialogo } | null>(null)
@@ -153,6 +154,11 @@ function Conteudo({ id }: { id: string }) {
   }
 
   const status = statusNaArea(alertas)
+  const campanhasDoCliente = temMarketing(area)
+    ? campanhas.filter((c) => c.clientId === id && c.importancia !== "Baixa")
+    : []
+  const soCampanha = temCampanhaNoAr(id, campanhas, hoje)
+  const diaMesCampanha = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
   const frentePorId = new Map(frentes.map((f) => [f.id, f]))
   const equipe = area === "dev" ? "gestão do projeto: Luiz" : "planejamento: Thereza e Juliana"
 
@@ -169,6 +175,17 @@ function Conteudo({ id }: { id: string }) {
     alertas.length
       ? `Pontos de atenção:\n${alertas.map((a) => `• ${a.titulo}`).join("\n")}`
       : "Sem alertas abertos.",
+    ...(campanhasDoCliente.length
+      ? [
+          "",
+          "Campanhas:",
+          ...campanhasDoCliente.map((c) => {
+            const revs = revisoesDa(c.id, revisoes)
+            const proxima = revs.find((r) => !r.feita) ?? revs[revs.length - 1]
+            return `• ${c.nome} (${diaMesCampanha(c.inicio)} a ${diaMesCampanha(c.fim)})${proxima ? `: próxima revisão ${diaMesCampanha(proxima.data)}` : ""}`
+          }),
+        ]
+      : []),
     "",
     "Oportunidades para propor:",
     alertas
@@ -208,6 +225,7 @@ function Conteudo({ id }: { id: string }) {
                 frente={f}
                 s={s}
                 ocupado={ocupado === f.id}
+                soCampanha={f.id === "meta-ads" && soCampanha}
                 aoRegistrar={() => void registrar(f)}
               />
             )
@@ -227,23 +245,71 @@ function Conteudo({ id }: { id: string }) {
                   <RotuloCategoria categoria={a.categoria} />
                   <div className="mt-1 text-sm font-medium">{a.titulo}</div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        setAberto({ alerta: a, modo: a.tipo === "aprovacao" ? "cobrar" : "proposta" })
-                      }
-                    >
-                      {a.tipo === "aprovacao" ? "Cobrar cliente" : "Ver proposta"}
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setAberto({ alerta: a, modo: "dispensar" })}>
-                      Dispensar
-                    </Button>
+                    {a.tipo === "campanha" ? (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => a.revisaoId && void concluirRevisao(a.revisaoId)}
+                        >
+                          Marcar como feito
+                        </Button>
+                        <Button variant="ghost" size="sm" asChild>
+                          <Link href="/campanhas">Ver campanha</Link>
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setAberto({ alerta: a, modo: a.tipo === "aprovacao" ? "cobrar" : "proposta" })
+                          }
+                        >
+                          {a.tipo === "aprovacao" ? "Cobrar cliente" : "Ver proposta"}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setAberto({ alerta: a, modo: "dispensar" })}
+                        >
+                          Dispensar
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
               ))
             )}
           </section>
+
+          {campanhasDoCliente.length ? (
+            <section className="flex flex-col gap-2.5 rounded-[18px] bg-panel px-5 py-[18px]">
+              <h2 className="text-base">Campanhas</h2>
+              {campanhasDoCliente.map((c) => {
+                const atrasadas = revisoesDa(c.id, revisoes).filter(
+                  (r) => !r.feita && diasAte(r.data, hoje) < 0
+                ).length
+                return (
+                  <Link
+                    key={c.id}
+                    href="/campanhas"
+                    className="flex flex-col gap-0.5 rounded-[14px] bg-state-warn-soft px-4 py-3 outline-none hover:brightness-[.98] focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <b className="font-medium">
+                      {c.nome} · {diaMesCampanha(c.inicio)} a {diaMesCampanha(c.fim)}
+                    </b>
+                    <span className="text-sm text-state-warn">
+                      {atrasadas
+                        ? `${atrasadas} ${atrasadas === 1 ? "revisão atrasada" : "revisões atrasadas"}`
+                        : "Revisões em dia"}
+                    </span>
+                  </Link>
+                )
+              })}
+            </section>
+          ) : null}
 
           <section className="flex flex-col gap-2 rounded-[18px] bg-panel px-5 py-[18px]">
             <h2 className="text-base">Histórico</h2>
@@ -286,11 +352,14 @@ function LinhaFrente({
   frente,
   s,
   ocupado,
+  soCampanha,
   aoRegistrar,
 }: {
   frente: Frente
   s: StatusFrente
   ocupado: boolean
+  /** Meta Ads com campanha no ar: o sempre ativo pode estar parado. */
+  soCampanha: boolean
   aoRegistrar: () => void
 }) {
   const info = infoFrente(frente)
@@ -307,7 +376,14 @@ function LinhaFrente({
   return (
     <div className="flex flex-col gap-2 border-b border-line py-3.5 last:border-b-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <b className="font-medium">{frente.nome}</b>
+        <span className="flex flex-wrap items-center gap-2">
+          <b className="font-medium">{frente.nome}</b>
+          {soCampanha ? (
+            <span className="rounded-full bg-state-warn-soft px-2.5 py-[3px] text-xs font-medium text-state-warn">
+              Últimas ações: só campanha
+            </span>
+          ) : null}
+        </span>
         <span
           className={cn(
             "rounded-full px-2.5 py-[3px] text-xs font-medium",

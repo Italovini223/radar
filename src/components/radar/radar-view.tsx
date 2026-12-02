@@ -6,6 +6,7 @@ import { format } from "date-fns"
 import { ptBR } from "date-fns/locale"
 
 import { AlertaItem } from "@/components/radar/alerta-item"
+import { concluirRevisao } from "@/components/radar/acoes-alerta"
 import { AreaPrevista } from "@/components/radar/area-prevista"
 import { DialogoAlerta, type ModoDialogo } from "@/components/radar/dialogos-alerta"
 import { ComDados } from "@/components/radar/page-states"
@@ -15,7 +16,7 @@ import {
   type AlertaRadar,
   type CategoriaAlerta,
 } from "@/lib/domain/alertas"
-import { ROTULO_AREA } from "@/lib/domain/areas"
+import { ROTULO_AREA, temMarketing } from "@/lib/domain/areas"
 import { useRadar } from "@/lib/hooks"
 import { useAlertas, usePerfilStore } from "@/lib/perfil"
 import { cn } from "@/lib/utils"
@@ -71,6 +72,7 @@ function ConteudoRadar() {
   const lista = filtro ? base.filter((a) => a.categoria === filtro) : base
   const mostrados = tudo ? lista : lista.slice(0, LIMITE_LISTA)
   const contar = (c: CategoriaAlerta) => base.filter((a) => a.categoria === c)
+  const revisoesPendentes = temMarketing(area) ? todos.filter((a) => a.tipo === "campanha").length : 0
 
   const alternarFiltro = (c: CategoriaAlerta) =>
     setEstado({ chave, filtro: filtro === c ? null : c, tudo: false })
@@ -148,6 +150,19 @@ function ConteudoRadar() {
         })}
       </div>
 
+      {revisoesPendentes > 0 ? (
+        <Link
+          href="/campanhas"
+          className="flex flex-wrap items-center justify-between gap-2.5 rounded-[18px] bg-state-warn-soft px-5 py-3.5 outline-none hover:brightness-[.98] focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <span>
+            <b className="font-medium">Campanhas em andamento:</b> {revisoesPendentes}{" "}
+            {revisoesPendentes === 1 ? "revisão para hoje ou atrasada" : "revisões para hoje ou atrasadas"}
+          </span>
+          <span>Ver campanhas →</span>
+        </Link>
+      ) : null}
+
       <div className="flex flex-col gap-2.5">
         {mostrados.length === 0 ? (
           <div className="rounded-[18px] bg-panel px-5 py-10 text-center text-muted-foreground">
@@ -161,6 +176,7 @@ function ConteudoRadar() {
               clienteNome={nomes.get(a.clientId) ?? a.clientId}
               destaque={i === 0 && a.categoria === "crit"}
               aoAbrir={(modo) => setAberto({ alerta: a, modo })}
+              aoConcluirRevisao={a.revisaoId ? () => void concluirRevisao(a.revisaoId!) : undefined}
             />
           ))
         )}

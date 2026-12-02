@@ -1,6 +1,8 @@
 import type { EntradaCheckup, ResultadoCheckup } from "../domain/checkup"
 import type {
   Acao,
+  Campanha,
+  RevisaoCampanha,
   Atribuicao,
   Configuracao,
   Dispensa,
@@ -21,6 +23,9 @@ export interface RadarRepository {
   removerAcao(id: string): Promise<void>
   dispensar(d: Dispensa): Promise<void>
   removerDispensa(id: string): Promise<void>
+  criarCampanha(c: Campanha, revisoes: RevisaoCampanha[]): Promise<void>
+  removerCampanha(id: string): Promise<void>
+  marcarRevisao(id: string, feita: boolean): Promise<void>
   salvarCheckup(input: {
     id: string
     clientId: string

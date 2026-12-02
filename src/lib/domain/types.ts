@@ -86,6 +86,33 @@ export const CONFIGURACAO_PADRAO: Configuracao = {
 export const MODO_DEMONSTRACAO = true
 export const DATA_DEMONSTRACAO = "2026-11-13"
 
+export type Importancia = "Alta" | "Média" | "Baixa"
+
+/** Campanha de data comemorativa (aba Campanhas, só Marketing). */
+export interface Campanha {
+  id: string
+  clientId: string
+  /** Data comemorativa: "Black Friday", "Natal"... */
+  nome: string
+  importancia: Importancia
+  /** ISO `yyyy-MM-dd`. */
+  inicio: string
+  fim: string
+}
+
+/** Revisão de antes, durante ou depois de uma campanha. */
+export interface RevisaoCampanha {
+  id: string
+  campanhaId: string
+  ordem: number
+  /** ISO `yyyy-MM-dd`. */
+  data: string
+  titulo: string
+  /** Setor da equipe: Planejamento, Tráfego ou CRM. */
+  setor: string
+  feita: boolean
+}
+
 /** Alerta dispensado com justificativa (vai para o histórico do cliente). */
 export interface Dispensa {
   id: string
@@ -219,4 +246,7 @@ export interface RadarSnapshot {
    * existir no banco, chega vazio.
    */
   dispensas?: Dispensa[]
+  /** Campanhas e revisões (tabelas novas; vazias se ainda não existirem no banco). */
+  campanhas?: Campanha[]
+  revisoes?: RevisaoCampanha[]
 }

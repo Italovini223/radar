@@ -100,3 +100,13 @@ export async function dispensarAlerta(
   })
   return true
 }
+
+/** "Marcar como feito" (revisão de campanha): sai da fila, com "Desfazer". */
+export async function concluirRevisao(revisaoId: string): Promise<boolean> {
+  const s = useRadarStore.getState()
+  if (!(await s.marcarRevisao(revisaoId, true))) return false
+  avisar("Revisão marcada como feita", () => {
+    void useRadarStore.getState().marcarRevisao(revisaoId, false)
+  })
+  return true
+}

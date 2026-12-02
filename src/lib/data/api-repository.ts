@@ -92,6 +92,15 @@ export function criarApiRepository(
     async removerDispensa(id) {
       await chamar(`/dispensas/${encodeURIComponent(id)}`, "DELETE")
     },
+    async criarCampanha(campanha, revisoes) {
+      await chamar("/campanhas", "POST", { campanha, revisoes })
+    },
+    async removerCampanha(id) {
+      await chamar(`/campanhas/${encodeURIComponent(id)}`, "DELETE")
+    },
+    async marcarRevisao(id, feita) {
+      await chamar(`/revisoes/${encodeURIComponent(id)}`, "PATCH", { feita })
+    },
     salvarCheckup(input) {
       return chamar("/checkups", "POST", input)
     },
